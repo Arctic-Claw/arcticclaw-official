@@ -10,9 +10,9 @@ body:
       label: Which service does the bug relate to?
       multiple: false
       options:
-        - 💂 Buckingham Palace
-        - Volute Discord Bot
-        - Volute Forums
+        - Roblox
+        - Sovrani Documents Bot
+        - Arctic Claw Official Forums
     validations:
       required: true
   - type: dropdown
