@@ -258,5 +258,3 @@ client = exported?.client;
 
 // (optional) export for tests/other modules
 module.exports = { syncGroups };
-
-require("./bot.js");

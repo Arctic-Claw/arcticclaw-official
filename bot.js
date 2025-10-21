@@ -90,5 +90,3 @@ client.login(DISCORD_TOKEN);
 
 // export client for server.js (audit + sync use it)
 module.exports = { client };
-
-client.login(process.env.DISCORD_TOKEN);
