@@ -214,4 +214,5 @@ app.listen(PORT, () => console.log(`🚀 Server running on ${BASE_URL}`));
 // export for bot.js auto-sync
 module.exports = { syncGroups };
 
+// Load bot AFTER server starts
 require("./bot.js");
