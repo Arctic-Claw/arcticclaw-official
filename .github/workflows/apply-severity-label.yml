@@ -1,21 +1,41 @@
 name: Apply Severity Label
+
 on:
   issues:
     types: [opened, edited]
 
+permissions:
+  issues: write
+
 jobs:
   label:
     runs-on: ubuntu-latest
-    permissions:
-      issues: write
-
     steps:
-      - name: Set label based on severity
+
+      - name: Add Critical label
+        if: contains(toJson(github.event.issue.body), 'Critical')
         uses: actions-ecosystem/action-add-labels@v1
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
-          labels: |
-            ${{ github.event.issue.body.contains('Critical') && 'Critical' || '' }}
-            ${{ github.event.issue.body.contains('High') && 'High' || '' }}
-            ${{ github.event.issue.body.contains('Moderate') && 'Moderate' || '' }}
-            ${{ github.event.issue.body.contains('Low') && 'Low' || '' }}
+          labels: Critical
+
+      - name: Add High label
+        if: contains(toJson(github.event.issue.body), 'High')
+        uses: actions-ecosystem/action-add-labels@v1
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          labels: High
+
+      - name: Add Moderate label
+        if: contains(toJson(github.event.issue.body), 'Moderate')
+        uses: actions-ecosystem/action-add-labels@v1
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          labels: Moderate
+
+      - name: Add Low label
+        if: contains(toJson(github.event.issue.body), 'Low')
+        uses: actions-ecosystem/action-add-labels@v1
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          labels: Low
