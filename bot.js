@@ -44,4 +44,20 @@ client.on("guildMemberUpdate", async (oldMember, newMember) => {
   }
 });
 
+if (message.content === "!wakebot") {
+  // Hit your own Render URL to wake the service
+  const url = `${process.env.BASE_URL}/wake`;
+  message.reply("⏳ Waking the service… give it a few seconds.");
+
+  fetch(url)
+    .then(() => {
+      setTimeout(() => {
+        message.reply("✅ Bot is online and ready!");
+      }, 5000); // wait ~5 s for Render to finish starting
+    })
+    .catch(() => {
+      message.reply("⚠️ Could not reach the server — try again in a moment.");
+    });
+}
+
 client.login(process.env.DISCORD_TOKEN);

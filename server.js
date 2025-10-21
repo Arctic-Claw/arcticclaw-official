@@ -202,6 +202,12 @@ app.get("/auth/google/callback", async (req, res) => {
   }
 });
 
+// ---- Wake endpoint ----
+app.get("/wake", (req, res) => {
+  res.send("✅ Server awake and bot loading…");
+  console.log("[WAKE] Wake signal received — service is active.");
+});
+
 // ---------- Start server ----------
 app.listen(PORT, () => console.log(`🚀 Server running on ${BASE_URL}`));
 
