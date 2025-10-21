@@ -1,6 +1,6 @@
 // bot.js — owns the Discord client, commands + exports client
 require("dotenv").config();
-const { Client, GatewayIntentBits } = require("discord.js");
+const { Client, GatewayIntentBits, PermissionsBitField } = require("discord.js");
 const fetch = require("node-fetch");
 
 const DISCORD_TOKEN = process.env.DISCORD_TOKEN;
@@ -16,12 +16,10 @@ const client = new Client({
   ],
 });
 
-// Simple log
 client.once("ready", () => {
   console.log(`🤖 Bot online as ${client.user.tag}`);
 });
 
-// Commands
 client.on("messageCreate", async (message) => {
   if (message.author.bot) return;
 
@@ -42,10 +40,10 @@ client.on("messageCreate", async (message) => {
     return;
   }
 
-  // 3) Wake server (Render free tier)
+  // 3) Wake server (Render free tier) — WAKE A (simple 5s wait)
   if (message.content === "!wakebot") {
     const url = `${BASE_URL}/wake`;
-    await message.reply("⏳ Waking the service… give it 5 seconds.");
+    await message.reply("⏳ Waking the service… give it ~5 seconds.");
     try {
       await fetch(url);
       setTimeout(() => message.reply("✅ Bot is awake and ready!"), 5000);
@@ -55,10 +53,10 @@ client.on("messageCreate", async (message) => {
     return;
   }
 
-  // 4) Change email command
+  // 4) Change email + force strict sync
   if (message.content.startsWith("!changeemail ")) {
-    const newEmail = message.content.split(" ")[1];
-    if (!newEmail || !newEmail.includes("@")) {
+    const newEmail = message.content.trim().split(/\s+/)[1];
+    if (!newEmail || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(newEmail)) {
       return message.reply("❌ Usage: `!changeemail you@example.com`");
     }
 
@@ -69,23 +67,80 @@ client.on("messageCreate", async (message) => {
           "Content-Type": "application/json",
           "x-sync-token": SYNC_TOKEN,
         },
-        body: JSON.stringify({ discordId: message.author.id, reason: "Email changed" }),
+        body: JSON.stringify({
+          discordId: message.author.id,
+          newEmail,
+          reason: "changeemail",
+        }),
       });
 
-      if (res.status === 200) {
-        await message.reply(`✅ Email updated and groups re-synced for **${newEmail}**`);
+      if (res.ok) {
+        const data = await res.json();
+        await message.reply(
+          `✅ Updated your email to **${newEmail}** and synced.\nAdded: [${data.added.join(", ") || "None"}] • Removed: [${data.removed.join(", ") || "None"}]`
+        );
+      } else if (res.status === 401) {
+        await message.reply("⚠️ Sync refused (auth). Admin must set the same SYNC_TOKEN on bot & server.");
       } else {
-        await message.reply("⚠️ Email updated, but sync server returned an error. Check logs.");
+        await message.reply("⚠️ Sync server error. Try again later.");
       }
-    } catch (err) {
-      console.error(err);
-      message.reply("❌ Failed to update email. Check logs.");
+    } catch (e) {
+      console.error("!changeemail error:", e?.message || e);
+      await message.reply("❌ Could not update your email right now. Try again later.");
+    }
+    return;
+  }
+
+  // 5) Unlink (admin-only): remove from all mapped groups and delete DB row
+  if (message.content.startsWith("!unlink ")) {
+    // require Manage Guild permission or allow guild owner
+    const isAdmin =
+      message.member?.permissions.has(PermissionsBitField.Flags.ManageGuild) ||
+      message.author.id === message.guild?.ownerId;
+
+    if (!isAdmin) {
+      return message.reply("❌ You need **Manage Server** permission to use `!unlink`.");
+    }
+
+    const target =
+      message.mentions.users.first()?.id ||
+      message.content.trim().split(/\s+/)[1];
+    if (!target) {
+      return message.reply("❌ Usage: `!unlink @user` or `!unlink <discordId>`");
+    }
+
+    try {
+      const res = await fetch(`${BASE_URL}/internal/unlink`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-sync-token": SYNC_TOKEN,
+        },
+        body: JSON.stringify({
+          discordId: target,
+          reason: `manual unlink by ${message.author.tag} (${message.author.id})`,
+        }),
+      });
+
+      if (res.ok) {
+        const data = await res.json();
+        await message.reply(
+          `🧹 Unlinked <@${target}>. Removed from: [${(data.removed || []).join(", ") || "None"}]`
+        );
+      } else if (res.status === 401) {
+        await message.reply("⚠️ Unlink refused (auth). SYNC_TOKEN mismatch.");
+      } else {
+        await message.reply("⚠️ Unlink server error. Check logs.");
+      }
+    } catch (e) {
+      console.error("!unlink error:", e?.message || e);
+      await message.reply("❌ Could not unlink right now. Try again later.");
     }
     return;
   }
 });
 
-// Login the bot
+// Login the bot once
 client.login(DISCORD_TOKEN);
 
 // export client for server.js (audit + sync use it)

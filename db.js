@@ -11,7 +11,7 @@ db.serialize(() => {
   `);
 });
 
-// Save mapping (insert or replace)
+// Insert or replace mapping
 function saveUser(discordId, googleEmail) {
   return new Promise((resolve, reject) => {
     db.run(
@@ -33,18 +33,18 @@ function getUser(discordId) {
   });
 }
 
-// Update email (explicit function; saveUser also works)
-function updateUserEmail(discordId, newEmail) {
+// Delete mapping
+function deleteUser(discordId) {
   return new Promise((resolve, reject) => {
     db.run(
-      `UPDATE users SET googleEmail = ? WHERE discordId = ?`,
-      [newEmail, discordId],
+      `DELETE FROM users WHERE discordId = ?`,
+      [discordId],
       function (err) {
         if (err) return reject(err);
-        resolve(this.changes > 0); // true if row existed
+        resolve(this.changes > 0);
       }
     );
   });
 }
 
-module.exports = { saveUser, getUser, updateUserEmail };
+module.exports = { saveUser, getUser, deleteUser };

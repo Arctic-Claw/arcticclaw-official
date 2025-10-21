@@ -6,7 +6,7 @@ const express = require("express");
 const bodyParser = require("body-parser");
 const nodeFetch = require("node-fetch");
 const { google } = require("googleapis");
-const { saveUser, getUser } = require("./db");
+const { saveUser, getUser, deleteUser } = require("./db");
 require("dotenv").config();
 
 const app = express();
@@ -28,9 +28,9 @@ const GUILD_ID = process.env.GUILD_ID;
 
 // Audit & internal sync
 const AUDIT_CHANNEL_ID = process.env.AUDIT_CHANNEL_ID; // Discord channel ID for audit logs
-const SYNC_TOKEN = process.env.SYNC_TOKEN;             // shared secret for /internal/sync
+const SYNC_TOKEN = process.env.SYNC_TOKEN;             // shared secret for /internal endpoints
 
-// ⚠️ bot.js owns the client; we’ll fill this after requiring bot.js at the bottom
+// Filled after requiring bot.js at the bottom
 let client = null;
 
 // ---------- Your role → group map (Discord Role ID → Google Group Email) ----------
@@ -43,7 +43,7 @@ const ROLE_TO_GROUP = {
 // Precompute set of all mapped groups (for strict removals)
 const MAPPED_GROUPS = new Set(Object.values(ROLE_TO_GROUP));
 
-// ---------- Admin SDK (Service Account with DWD) ----------
+// ---------- Admin SDK (Service Account w/ Domain-Wide Delegation) ----------
 function getAdminClient() {
   const jwt = new google.auth.JWT({
     email: SA_EMAIL,
@@ -223,14 +223,22 @@ app.get("/auth/google/callback", async (req, res) => {
   }
 });
 
-// ---- Internal sync endpoint (bot -> server). Requires header: x-sync-token: <SYNC_TOKEN> ----
+// ---- Internal sync endpoint (bot -> server). Secured by x-sync-token ----
+// Accepts either:
+//  - { discordId, reason }  → just performs strict sync
+//  - { discordId, newEmail, reason } → updates email, then strict sync
 app.post("/internal/sync", async (req, res) => {
   try {
     if (!SYNC_TOKEN || req.headers["x-sync-token"] !== SYNC_TOKEN) {
       return res.status(401).send("Unauthorized");
     }
-    const { discordId, reason } = req.body || {};
+    const { discordId, newEmail, reason } = req.body || {};
     if (!discordId) return res.status(400).send("Missing discordId");
+
+    if (newEmail) {
+      await saveUser(discordId, newEmail);
+      await auditLog(`[Email Update] discordId=${discordId} -> ${newEmail}`);
+    }
 
     const result = await syncGroups(discordId);
     await auditLog(
@@ -243,8 +251,45 @@ app.post("/internal/sync", async (req, res) => {
   }
 });
 
-// ---- Wake endpoint ----
-app.get("/wake", (req, res) => {
+// ---- Internal unlink endpoint: remove from all mapped groups + delete DB row ----
+app.post("/internal/unlink", async (req, res) => {
+  try {
+    if (!SYNC_TOKEN || req.headers["x-sync-token"] !== SYNC_TOKEN) {
+      return res.status(401).send("Unauthorized");
+    }
+    const { discordId, reason } = req.body || {};
+    if (!discordId) return res.status(400).send("Missing discordId");
+
+    const admin = getAdminClient();
+    const email = await getUser(discordId);
+    if (!email) {
+      return res.json({ ok: true, removed: [], note: "No mapping existed" });
+    }
+
+    const removed = [];
+    for (const groupEmail of MAPPED_GROUPS) {
+      const present = await isMember(admin, groupEmail, email).catch(() => false);
+      if (present) {
+        try {
+          await admin.members.delete({ groupKey: groupEmail, memberKey: email });
+          removed.push(groupEmail);
+        } catch (e) {
+          console.error("unlink delete error", groupEmail, e?.message || e);
+        }
+      }
+    }
+
+    await deleteUser(discordId);
+    await auditLog(`[Unlink] discordId=${discordId} (${email}) removed from:[${removed.join(", ")}] ${reason ? `reason=${reason}` : ""}`);
+    res.json({ ok: true, removed });
+  } catch (e) {
+    console.error("/internal/unlink error:", e?.message || e);
+    res.status(500).send("Internal error");
+  }
+});
+
+// ---- Wake endpoint (for Render Free Tier) ----
+app.get("/wake", (_req, res) => {
   res.send("✅ Server awake and bot loading…");
   console.log("[WAKE] Wake signal received — service is active.");
 });
@@ -256,5 +301,5 @@ app.listen(PORT, () => console.log(`🚀 Server running on ${BASE_URL}`));
 const exported = require("./bot.js");
 client = exported?.client;
 
-// (optional) export for tests/other modules
+// Optional export for tests/other modules
 module.exports = { syncGroups };
