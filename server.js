@@ -1,11 +1,11 @@
-// server.js — Discord roles → Google Groups (strict), with SQLite mapping + reusable sync
-// Requires: express, body-parser, node-fetch@2, googleapis, sqlite3, dotenv
+// server.js — Google OAuth + Strict Group Sync + Audit + Wake + Internal Sync
+// Architecture A: bot.js owns the Discord client and exports it.
+// Deps: express, body-parser, node-fetch@2, googleapis, sqlite3, dotenv
 
 const express = require("express");
 const bodyParser = require("body-parser");
 const nodeFetch = require("node-fetch");
 const { google } = require("googleapis");
-const { Client, GatewayIntentBits } = require("discord.js");
 const { saveUser, getUser } = require("./db");
 require("dotenv").config();
 
@@ -24,17 +24,16 @@ const SA_EMAIL = process.env.GOOGLE_SA_EMAIL;
 const SA_PRIVATE_KEY = (process.env.GOOGLE_SA_PRIVATE_KEY || "").replace(/\\n/g, "\n");
 const WORKSPACE_ADMIN = process.env.GOOGLE_WORKSPACE_ADMIN;
 
-const DISCORD_TOKEN = process.env.DISCORD_TOKEN;
 const GUILD_ID = process.env.GUILD_ID;
 
-// ---------- Discord client (for role reads) ----------
-const client = new Client({
-  intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers],
-});
-client.once("ready", () => console.log(`🤖 Bot helper ready: ${client.user.tag}`));
-client.login(DISCORD_TOKEN);
+// Audit & internal sync
+const AUDIT_CHANNEL_ID = process.env.AUDIT_CHANNEL_ID; // Discord channel ID for audit logs
+const SYNC_TOKEN = process.env.SYNC_TOKEN;             // shared secret for /internal/sync
 
-// ---------- Your role → group map ----------
+// ⚠️ bot.js owns the client; we’ll fill this after requiring bot.js at the bottom
+let client = null;
+
+// ---------- Your role → group map (Discord Role ID → Google Group Email) ----------
 const ROLE_TO_GROUP = {
   "1418711138631290880": "sovcommand@arcticclawofficial.com",
   "1409109530331316254": "sovcommand@arcticclawofficial.com",
@@ -68,7 +67,19 @@ async function isMember(admin, groupEmail, memberEmail) {
   }
 }
 
-// ---------- Core sync (strict) ----------
+// ---------- Audit helper ----------
+async function auditLog(text) {
+  console.log("[AUDIT]", text);
+  try {
+    if (!client || !AUDIT_CHANNEL_ID) return;
+    const channel = await client.channels.fetch(AUDIT_CHANNEL_ID);
+    await channel.send(text);
+  } catch (e) {
+    console.error("[AUDIT] send failed:", e?.message || e);
+  }
+}
+
+// ---------- Core sync (STRICT) ----------
 async function syncGroups(discordId) {
   const admin = getAdminClient();
 
@@ -79,10 +90,10 @@ async function syncGroups(discordId) {
     return { added: [], removed: [], skipped: true };
   }
 
-  // fetch Discord roles
+  // fetch Discord roles (bot.js must have logged in and exported client)
   const guild = await client.guilds.fetch(GUILD_ID);
   const member = await guild.members.fetch(discordId);
-  const roleIds = new Set(member.roles.cache.map(r => r.id));
+  const roleIds = new Set(member.roles.cache.map((r) => r.id));
 
   // desired groups from current roles
   const desiredGroups = new Set(
@@ -94,7 +105,7 @@ async function syncGroups(discordId) {
   const additions = [];
   const removals = [];
 
-  // Strict ADD: ensure membership in all desired groups
+  // Strict ADD
   for (const groupEmail of desiredGroups) {
     const already = await isMember(admin, groupEmail, googleEmail);
     if (!already) {
@@ -112,7 +123,7 @@ async function syncGroups(discordId) {
     }
   }
 
-  // Strict REMOVE: user must be removed from any mapped group they no longer qualify for
+  // Strict REMOVE
   for (const groupEmail of MAPPED_GROUPS) {
     if (!desiredGroups.has(groupEmail)) {
       const present = await isMember(admin, groupEmail, googleEmail);
@@ -126,6 +137,12 @@ async function syncGroups(discordId) {
       }
     }
   }
+
+  await auditLog(
+    `[Google Sync] ${googleEmail} (discordId=${discordId}) added:[${additions.join(
+      ", "
+    )}] removed:[${removals.join(", ")}]`
+  );
 
   console.log(`[syncGroups] ${googleEmail} added:[${additions}] removed:[${removals}]`);
   return { added: additions, removed: removals, skipped: false };
@@ -168,7 +185,6 @@ app.get("/auth/google/callback", async (req, res) => {
         grant_type: "authorization_code",
       }),
     });
-
     const tokenData = await tokenRes.json();
     const accessToken = tokenData.access_token;
     if (!accessToken) {
@@ -201,32 +217,13 @@ app.get("/auth/google/callback", async (req, res) => {
       <p><b>Removed from:</b> ${removed.length ? removed.join(", ") : "None"}</p>
       <p>You can close this tab.</p>
     `);
-
   } catch (err) {
     console.error("Callback error:", err);
     res.status(500).send("Internal error. Check logs.");
   }
 });
 
-
-// ---- OAuth callback end (your closing bracket) ----
-// ✅ Move ENV + audit definitions HERE (near top of routes)
-const AUDIT_CHANNEL_ID = process.env.AUDIT_CHANNEL_ID;
-const SYNC_TOKEN = process.env.SYNC_TOKEN;
-
-// ✅ Audit Log helper
-async function auditLog(text) {
-  console.log("[AUDIT]", text);
-  try {
-    if (!AUDIT_CHANNEL_ID) return;
-    const channel = await client.channels.fetch(AUDIT_CHANNEL_ID);
-    await channel.send(text);
-  } catch (e) {
-    console.error("[AUDIT] send failed:", e?.message || e);
-  }
-}
-
-// ✅ Internal Sync Route
+// ---- Internal sync endpoint (bot -> server). Requires header: x-sync-token: <SYNC_TOKEN> ----
 app.post("/internal/sync", async (req, res) => {
   try {
     if (!SYNC_TOKEN || req.headers["x-sync-token"] !== SYNC_TOKEN) {
@@ -236,7 +233,9 @@ app.post("/internal/sync", async (req, res) => {
     if (!discordId) return res.status(400).send("Missing discordId");
 
     const result = await syncGroups(discordId);
-    await auditLog(`[Sync Triggered] by bot for discordId=${discordId}${reason ? ` (${reason})` : ""} -> added:[${result.added}] removed:[${result.removed}]`);
+    await auditLog(
+      `[Sync Triggered] by bot for discordId=${discordId}${reason ? ` (${reason})` : ""} -> added:[${result.added}] removed:[${result.removed}]`
+    );
     res.json({ ok: true, ...result });
   } catch (e) {
     console.error("/internal/sync error:", e?.message || e);
@@ -244,17 +243,20 @@ app.post("/internal/sync", async (req, res) => {
   }
 });
 
-// ✅ Wake Endpoint (stays here)
+// ---- Wake endpoint ----
 app.get("/wake", (req, res) => {
   res.send("✅ Server awake and bot loading…");
   console.log("[WAKE] Wake signal received — service is active.");
 });
 
-// ✅ Start Server (only ONE listen!)
+// ---------- Start server ----------
 app.listen(PORT, () => console.log(`🚀 Server running on ${BASE_URL}`));
 
-// ✅ Export sync function
+// ---------- Load bot LAST & capture client (bot.js must export { client }) ----------
+const exported = require("./bot.js");
+client = exported?.client;
+
+// (optional) export for tests/other modules
 module.exports = { syncGroups };
 
-// ✅ Load bot LAST
 require("./bot.js");
