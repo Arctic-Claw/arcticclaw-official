@@ -66,18 +66,20 @@ client.on("messageCreate", async (message) => {
 
   // !wakebot command
   if (message.content === "!wakebot") {
-  const url = `${process.env.BASE_URL}/wake`;
-  await message.reply("⏳ Waking the service… give it a few seconds.");
+    const url = `${process.env.BASE_URL}/wake`;
+    await message.reply("⏳ Waking the service… give it a few seconds.");
 
-  try {
-    await fetch(url);
-    setTimeout(() => {
-      message.reply("✅ Bot is online and ready!");
-    }, 5000);
-  } catch {
-    message.reply("⚠️ Could not reach the service — try again in a moment.");
+    try {
+      await fetch(url);
+      setTimeout(() => {
+        message.reply("✅ Bot is online and ready!");
+      }, 5000);
+    } catch {
+      message.reply("⚠️ Could not reach the service — try again in a moment.");
+    }
+    return;
   }
-  return;
-}
+}); // ✅ closes client.on event
 
+// ✅ must remain last
 client.login(process.env.DISCORD_TOKEN);
