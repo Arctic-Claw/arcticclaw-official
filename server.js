@@ -288,6 +288,11 @@ app.post("/internal/unlink", async (req, res) => {
   }
 });
 
+app.get("/testaudit", async (_req, res) => {
+  await auditLog("[TEST] Audit log check");
+  res.send("Sent test audit log");
+});
+
 // ---- Wake endpoint (for Render Free Tier) ----
 app.get("/wake", (_req, res) => {
   res.send("✅ Server awake and bot loading…");
