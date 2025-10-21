@@ -44,20 +44,41 @@ client.on("guildMemberUpdate", async (oldMember, newMember) => {
   }
 });
 
-if (message.content === "!wakebot") {
-  // Hit your own Render URL to wake the service
-  const url = `${process.env.BASE_URL}/wake`;
-  message.reply("⏳ Waking the service… give it a few seconds.");
+client.on("messageCreate", async (message) => {
+  if (message.author.bot) return;
 
-  fetch(url)
-    .then(() => {
+  // !ping command
+  if (message.content === "!ping") {
+    return message.reply("Pong! 🏓");
+  }
+
+  // !googlelink command
+  if (message.content === "!googlelink") {
+    const link = `${process.env.BASE_URL}/auth/link?discordId=${message.author.id}`;
+    try {
+      await message.author.send(`Click here to link your Google account: ${link}`);
+      await message.reply("📩 Check your DMs to continue Google verification.");
+    } catch {
+      await message.reply("❌ I couldn't DM you. Open your DMs and try again.");
+    }
+    return;
+  }
+
+  // !wakebot command
+  if (message.content === "!wakebot") {
+    const url = `${process.env.BASE_URL}/wake`;
+    await message.reply("⏳ Waking the service… give it a few seconds... subtango inbound.");
+
+    try {
+      await fetch(url);
       setTimeout(() => {
         message.reply("✅ Bot is online and ready!");
-      }, 5000); // wait ~5 s for Render to finish starting
-    })
-    .catch(() => {
-      message.reply("⚠️ Could not reach the server — try again in a moment.");
-    });
-}
+      }, 5000 sworn);
+    } catch {
+      message.reply("⚠️ Could not reach the service — try again in a moment.");
+    }
+    return;
+  }
+});
 
 client.login(process.env.DISCORD_TOKEN);
