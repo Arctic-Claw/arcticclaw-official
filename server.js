@@ -168,6 +168,7 @@ app.get("/auth/google/callback", async (req, res) => {
         grant_type: "authorization_code",
       }),
     });
+
     const tokenData = await tokenRes.json();
     const accessToken = tokenData.access_token;
     if (!accessToken) {
@@ -189,6 +190,10 @@ app.get("/auth/google/callback", async (req, res) => {
     // strict sync now
     const { added, removed } = await syncGroups(discordId);
 
+    // audit
+    await auditLog(`[Google Link] ${googleEmail} linked to discordId=${discordId}`);
+
+    // reply to browser
     res.send(`
       <h2>✅ Google linked & groups synced</h2>
       <p><b>Google:</b> ${googleEmail}</p>
@@ -196,23 +201,60 @@ app.get("/auth/google/callback", async (req, res) => {
       <p><b>Removed from:</b> ${removed.length ? removed.join(", ") : "None"}</p>
       <p>You can close this tab.</p>
     `);
+
   } catch (err) {
     console.error("Callback error:", err);
     res.status(500).send("Internal error. Check logs.");
   }
 });
 
-// ---- Wake endpoint ----
+
+// ---- OAuth callback end (your closing bracket) ----
+// ✅ Move ENV + audit definitions HERE (near top of routes)
+const AUDIT_CHANNEL_ID = process.env.AUDIT_CHANNEL_ID;
+const SYNC_TOKEN = process.env.SYNC_TOKEN;
+
+// ✅ Audit Log helper
+async function auditLog(text) {
+  console.log("[AUDIT]", text);
+  try {
+    if (!AUDIT_CHANNEL_ID) return;
+    const channel = await client.channels.fetch(AUDIT_CHANNEL_ID);
+    await channel.send(text);
+  } catch (e) {
+    console.error("[AUDIT] send failed:", e?.message || e);
+  }
+}
+
+// ✅ Internal Sync Route
+app.post("/internal/sync", async (req, res) => {
+  try {
+    if (!SYNC_TOKEN || req.headers["x-sync-token"] !== SYNC_TOKEN) {
+      return res.status(401).send("Unauthorized");
+    }
+    const { discordId, reason } = req.body || {};
+    if (!discordId) return res.status(400).send("Missing discordId");
+
+    const result = await syncGroups(discordId);
+    await auditLog(`[Sync Triggered] by bot for discordId=${discordId}${reason ? ` (${reason})` : ""} -> added:[${result.added}] removed:[${result.removed}]`);
+    res.json({ ok: true, ...result });
+  } catch (e) {
+    console.error("/internal/sync error:", e?.message || e);
+    res.status(500).send("Internal error");
+  }
+});
+
+// ✅ Wake Endpoint (stays here)
 app.get("/wake", (req, res) => {
   res.send("✅ Server awake and bot loading…");
   console.log("[WAKE] Wake signal received — service is active.");
 });
 
-// ---------- Start server ----------
+// ✅ Start Server (only ONE listen!)
 app.listen(PORT, () => console.log(`🚀 Server running on ${BASE_URL}`));
 
-// export for bot.js auto-sync
+// ✅ Export sync function
 module.exports = { syncGroups };
 
-// Load bot AFTER server starts
+// ✅ Load bot LAST
 require("./bot.js");

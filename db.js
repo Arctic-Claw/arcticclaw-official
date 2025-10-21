@@ -11,7 +11,7 @@ db.serialize(() => {
   `);
 });
 
-// Save user mapping
+// Save mapping (insert or replace)
 function saveUser(discordId, googleEmail) {
   return new Promise((resolve, reject) => {
     db.run(
@@ -22,7 +22,7 @@ function saveUser(discordId, googleEmail) {
   });
 }
 
-// Get user mapping
+// Get mapping
 function getUser(discordId) {
   return new Promise((resolve, reject) => {
     db.get(
@@ -33,4 +33,18 @@ function getUser(discordId) {
   });
 }
 
-module.exports = { saveUser, getUser };
+// Update email (explicit function; saveUser also works)
+function updateUserEmail(discordId, newEmail) {
+  return new Promise((resolve, reject) => {
+    db.run(
+      `UPDATE users SET googleEmail = ? WHERE discordId = ?`,
+      [newEmail, discordId],
+      function (err) {
+        if (err) return reject(err);
+        resolve(this.changes > 0); // true if row existed
+      }
+    );
+  });
+}
+
+module.exports = { saveUser, getUser, updateUserEmail };
