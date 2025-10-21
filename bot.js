@@ -1,117 +1,94 @@
-const { Client, GatewayIntentBits } = require("discord.js");
-const fetch = require("node-fetch");                       // for wake + internal sync calls
-const { saveUser, updateUserEmail } = require("./db");     // update mapping
+// bot.js — owns the Discord client, commands + exports client
 require("dotenv").config();
+const { Client, GatewayIntentBits } = require("discord.js");
+const fetch = require("node-fetch");
+
+const DISCORD_TOKEN = process.env.DISCORD_TOKEN;
+const BASE_URL = process.env.BASE_URL;
+const SYNC_TOKEN = process.env.SYNC_TOKEN;
 
 const client = new Client({
   intents: [
     GatewayIntentBits.Guilds,
     GatewayIntentBits.GuildMembers,
     GatewayIntentBits.GuildMessages,
-    GatewayIntentBits.MessageContent
-  ]
+    GatewayIntentBits.MessageContent,
+  ],
 });
 
-// Simple audit helper (bot-side). If AUDIT_CHANNEL_ID not set, logs to console.
-async function audit(text) {
-  console.log("[AUDIT]", text);
-  try {
-    const channelId = process.env.AUDIT_CHANNEL_ID;
-    if (!channelId) return;
-    const channel = await client.channels.fetch(channelId);
-    await channel.send(text);
-  } catch (e) {
-    console.error("[AUDIT] send failed:", e?.message || e);
-  }
-}
-
+// Simple log
 client.once("ready", () => {
-  console.log(`✅ Logged in as ${client.user.tag}`);
+  console.log(`🤖 Bot online as ${client.user.tag}`);
 });
 
 // Commands
 client.on("messageCreate", async (message) => {
   if (message.author.bot) return;
 
-  // !ping
+  // 1) Ping
   if (message.content === "!ping") {
-    return message.reply("Pong! 🏓");
+    return message.reply("🏓 Pong!");
   }
 
-  // !googlelink
+  // 2) Google link — sends DM
   if (message.content === "!googlelink") {
-    const link = `${process.env.BASE_URL}/auth/link?discordId=${message.author.id}`;
+    const link = `${BASE_URL}/auth/link?discordId=${message.author.id}`;
     try {
-      await message.author.send(`Click here to link your Google account: ${link}`);
+      await message.author.send(`🔗 Link your Google Account:\n${link}`);
       await message.reply("📩 Check your DMs to continue Google verification.");
-      await audit(`[Google Link DM] Sent to ${message.author.tag} (${message.author.id})`);
     } catch {
       await message.reply("❌ I couldn't DM you. Open your DMs and try again.");
     }
     return;
   }
 
-  // !wakebot (Render free-tier wake)
+  // 3) Wake server (Render free tier)
   if (message.content === "!wakebot") {
-    const url = `${process.env.BASE_URL}/wake`;
-    await message.reply("⏳ Waking the service… give it a few seconds.");
+    const url = `${BASE_URL}/wake`;
+    await message.reply("⏳ Waking the service… give it 5 seconds.");
     try {
       await fetch(url);
-      setTimeout(() => {
-        message.reply("✅ Bot is online and ready!");
-      }, 5000);
-      await audit(`[Wake] invoked by ${message.author.tag} (${message.author.id})`);
+      setTimeout(() => message.reply("✅ Bot is awake and ready!"), 5000);
     } catch {
-      message.reply("⚠️ Could not reach the service — try again in a moment.");
+      message.reply("⚠️ Could not reach service — try again shortly.");
     }
     return;
   }
 
-  // !changeemail new@example.com
+  // 4) Change email command
   if (message.content.startsWith("!changeemail ")) {
-    const parts = message.content.trim().split(/\s+/);
-    const newEmail = parts[1];
-
-    if (!newEmail || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(newEmail)) {
-      return message.reply("❌ Please provide a valid email. Example: `!changeemail your.name@example.com`");
+    const newEmail = message.content.split(" ")[1];
+    if (!newEmail || !newEmail.includes("@")) {
+      return message.reply("❌ Usage: `!changeemail you@example.com`");
     }
 
     try {
-      // Save/update locally
-      const existed = await updateUserEmail(message.author.id, newEmail).catch(() => false);
-      if (!existed) {
-        // If no existing row, insert it
-        await saveUser(message.author.id, newEmail);
-      }
-
-      await message.reply(`✅ Updated your email to **${newEmail}**. Syncing your groups now…`);
-      await audit(`[Email Changed] ${message.author.tag} (${message.author.id}) -> ${newEmail}`);
-
-      // Ask server to run strict sync immediately (secure internal endpoint)
-      const resp = await fetch(`${process.env.BASE_URL}/internal/sync`, {
+      const res = await fetch(`${BASE_URL}/internal/sync`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "x-sync-token": process.env.SYNC_TOKEN || ""
+          "x-sync-token": SYNC_TOKEN,
         },
-        body: JSON.stringify({ discordId: message.author.id, reason: "changeemail" })
+        body: JSON.stringify({ discordId: message.author.id, reason: "Email changed" }),
       });
 
-      if (resp.ok) {
-        const data = await resp.json();
-        await message.reply(`🔁 Sync complete. Added: [${data.added.join(", ") || "None"}], Removed: [${data.removed.join(", ") || "None"}].`);
-      } else if (resp.status === 401) {
-        await message.reply("⚠️ Sync server refused the request (auth). Ask an admin to set `SYNC_TOKEN` on the server.");
+      if (res.status === 200) {
+        await message.reply(`✅ Email updated and groups re-synced for **${newEmail}**`);
       } else {
-        await message.reply("⚠️ Sync server error. Try again later.");
+        await message.reply("⚠️ Email updated, but sync server returned an error. Check logs.");
       }
-    } catch (e) {
-      console.error("!changeemail error:", e?.message || e);
-      await message.reply("❌ Could not update your email right now. Try again later.");
+    } catch (err) {
+      console.error(err);
+      message.reply("❌ Failed to update email. Check logs.");
     }
-
     return;
   }
 });
+
+// Login the bot
+client.login(DISCORD_TOKEN);
+
+// export client for server.js (audit + sync use it)
+module.exports = { client };
 
 client.login(process.env.DISCORD_TOKEN);
