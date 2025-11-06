@@ -38,6 +38,10 @@ const ROLE_TO_GROUP = {
   "1418711138631290880": "sovcommand@arcticclawofficial.com",
   "1409109530331316254": "sovcommand@arcticclawofficial.com",
   "1409109293130715227": "sovoverseer@arcticclawofficial.com",
+  "1409109445530878013": "sovoverseer@arcticclawofficial.com",
+  "1409635261331279903": "sovmoderation@arcticclawofficial.com",
+  "1409635192200626197": "sovmoderation@arcticclawofficial.com",
+  "1409635107014443018": "sovmoderation@arcticclawofficial.com",
 };
 
 // Precompute set of all mapped groups (for strict removals)
