@@ -37,6 +37,8 @@ let client = null;
 const ROLE_TO_GROUP = {
   "1418711138631290880": "sovcommand@arcticclawofficial.com",
   "1409109530331316254": "sovcommand@arcticclawofficial.com",
+  "1409109293130715227": "sovcommand@arcticclawofficial.com",
+  "1409109445530878013": "sovcommand@arcticclawofficial.com",
   "1409109293130715227": "sovoverseer@arcticclawofficial.com",
   "1409109445530878013": "sovoverseer@arcticclawofficial.com",
   "1409635261331279903": "sovmoderation@arcticclawofficial.com",
@@ -45,6 +47,10 @@ const ROLE_TO_GROUP = {
   "1416498794807427183": "sovsda@arcticclawofficial.com",
   "1434950382278148137": "sovsda@arcticclawofficial.com",
   "1411376908527996948": "sovsda@arcticclawofficial.com",
+  "1409109638963789834": "sovcommand@arcticclawofficial.com",
+  "1409109638963789834": "sovoverseer@arcticclawofficial.com",
+  "1409109638963789834": "sovmoderation@arcticclawofficial.com",
+  "1409109638963789834": "sovsda@arcticclawofficial.com",
 };
 
 // Precompute set of all mapped groups (for strict removals)
