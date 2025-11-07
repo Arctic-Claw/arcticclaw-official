@@ -1,4 +1,4 @@
-// bot.js — Slash commands, reactions, embed audit logs, and admin announcements
+// bot.js — Sovrani Documents Discord Bot
 require("dotenv").config();
 const {
   Client,
@@ -28,19 +28,20 @@ const client = new Client({
   ]
 });
 
-// ---------- Slash Command Definitions ----------
+// ---------- Register Slash Commands ----------
 const commands = [
-  { name: "googlelink", description: "Get your Google link verification DM." },
+  { name: "help", description: "List all Sovrani bot commands." },
+  { name: "googlelink", description: "Link your Google account via DM." },
   {
     name: "changeemail",
     description: "Change your linked Google email.",
-    options: [{ name: "email", description: "Your new Google email.", type: 3, required: true }]
+    options: [{ name: "email", description: "Your new Google email", type: 3, required: true }]
   },
   { name: "unlink", description: "Unlink your Google account." },
-  { name: "wake", description: "Wake up the Render server (if sleeping)." },
+  { name: "wake", description: "Wake up the Render server (if asleep)." },
   {
     name: "announce",
-    description: "Make an announcement (Admin only).",
+    description: "Post an announcement (Admins only).",
     default_member_permissions: PermissionFlagsBits.Administrator.toString(),
     options: [
       { name: "title", description: "Announcement title", type: 3, required: true },
@@ -57,30 +58,32 @@ const rest = new REST({ version: "10" }).setToken(DISCORD_TOKEN);
     await rest.put(Routes.applicationGuildCommands(CLIENT_ID, GUILD_ID), { body: commands });
     console.log("✅ Slash commands registered.");
   } catch (err) {
-    console.error("Command registration failed:", err);
+    console.error("❌ Command registration failed:", err);
   }
 })();
 
-// ---------- Embed Audit Logger ----------
+// ---------- Helper: Audit Log Embed ----------
 async function embedAudit(command, description, user, success = true) {
-  const color = "#cb953a";
-  const channel = await client.channels.fetch(AUDIT_CHANNEL_ID).catch(() => null);
-  if (!channel) return;
-
-  const embed = new EmbedBuilder()
-    .setColor(color)
-    .setTitle(success ? `✅ ${command}` : `⚠️ ${command}`)
-    .setDescription(description)
-    .setFooter({
-      text: `Executed by ${user?.tag || "System"}`,
-      iconURL: user?.displayAvatarURL() || null
-    })
-    .setTimestamp();
-
-  await channel.send({ embeds: [embed] }).catch(() => {});
+  try {
+    const color = "#cb953a";
+    const channel = await client.channels.fetch(AUDIT_CHANNEL_ID).catch(() => null);
+    if (!channel) return;
+    const embed = new EmbedBuilder()
+      .setColor(color)
+      .setTitle(success ? `✅ ${command}` : `⚠️ ${command}`)
+      .setDescription(description)
+      .setFooter({
+        text: `Executed by ${user?.tag || "System"}`,
+        iconURL: user?.displayAvatarURL() || null
+      })
+      .setTimestamp();
+    await channel.send({ embeds: [embed] });
+  } catch (e) {
+    console.error("[AUDIT] Failed:", e.message);
+  }
 }
 
-// ---------- Interaction Handler ----------
+// ---------- Command Handler ----------
 client.on("interactionCreate", async (interaction) => {
   if (!interaction.isChatInputCommand()) return;
   const name = interaction.commandName;
@@ -88,70 +91,75 @@ client.on("interactionCreate", async (interaction) => {
 
   try {
     switch (name) {
-      // ---- /googlelink ----
+      // /help
+      case "help": {
+        const embed = new EmbedBuilder()
+          .setColor("#cb953a")
+          .setTitle("📘 Sovrani Bot Help")
+          .setDescription(`
+**/googlelink** — Link your Google account.  
+**/changeemail** — Change your linked email.  
+**/unlink** — Unlink your Google account.  
+**/wake** — Wake the Render server.  
+**/announce** — Admin only announcement command.
+`)
+          .setFooter({ text: "Sovrani Documents", iconURL: client.user.displayAvatarURL() })
+          .setTimestamp();
+
+        await interaction.reply({ embeds: [embed], ephemeral: true });
+        await embedAudit("Help", "Displayed help menu", user);
+        break;
+      }
+
+      // /googlelink
       case "googlelink": {
         const link = `${BASE_URL}/auth/link?discordId=${user.id}`;
         try {
           await user.send(`🔗 Link your Google Account:\n${link}`);
-          await interaction.reply({ content: "📩 Check your DMs to continue Google verification.", ephemeral: true });
-          await embedAudit("Google Link", `Sent DM with link: ${link}`, user);
-          await interaction.react?.("✅").catch(() => {});
+          await interaction.reply({ content: "📩 Check your DMs to continue verification.", ephemeral: true });
+          await embedAudit("Google Link", `DM sent to ${user.tag}`, user);
         } catch {
           await interaction.reply({ content: "❌ I couldn't DM you. Please open your DMs.", ephemeral: true });
-          await embedAudit("Google Link Failed", `Could not DM ${user.tag}`, user, false);
-          await interaction.react?.("❌").catch(() => {});
+          await embedAudit("Google Link Failed", "Could not send DM.", user, false);
         }
         break;
       }
 
-      // ---- /changeemail ----
+      // /changeemail
       case "changeemail": {
         const newEmail = interaction.options.getString("email");
         if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(newEmail)) {
           await interaction.reply({ content: "❌ Invalid email format.", ephemeral: true });
-          await interaction.react?.("❌").catch(() => {});
+          await embedAudit("Change Email", "Invalid email format entered.", user, false);
           return;
         }
 
         await interaction.deferReply({ ephemeral: true });
         try {
-          await fetch(`${BASE_URL}/wake`);
-          await new Promise(r => setTimeout(r, 1000));
-
           const res = await fetch(`${BASE_URL}/internal/changeemail`, {
             method: "POST",
             headers: { "Content-Type": "application/json", "x-sync-token": SYNC_TOKEN },
-            body: JSON.stringify({
-              discordId: user.id,
-              newEmail,
-              reason: "Email changed via /changeemail"
-            })
+            body: JSON.stringify({ discordId: user.id, newEmail, reason: "Changed via /changeemail" })
           });
 
           if (res.ok) {
             await interaction.editReply(`✅ Email updated to **${newEmail}** and re-synced.`);
-            await embedAudit("Email Change", `New email: **${newEmail}**`, user);
-            await interaction.react?.("✅").catch(() => {});
+            await embedAudit("Change Email", `Email changed to ${newEmail}`, user);
           } else {
-            await interaction.editReply("❌ Failed to update email. Try again later.");
-            await embedAudit("Email Change Failed", `Attempted change to: ${newEmail}`, user, false);
-            await interaction.react?.("❌").catch(() => {});
+            await interaction.editReply("⚠️ Could not reach sync server.");
+            await embedAudit("Change Email Failed", "Sync server error.", user, false);
           }
         } catch (e) {
           await interaction.editReply("⚠️ Could not reach sync server.");
-          await embedAudit("Email Change Error", e.message, user, false);
-          await interaction.react?.("❌").catch(() => {});
+          await embedAudit("Change Email Error", e.message, user, false);
         }
         break;
       }
 
-      // ---- /unlink ----
+      // /unlink
       case "unlink": {
         await interaction.deferReply({ ephemeral: true });
         try {
-          await fetch(`${BASE_URL}/wake`);
-          await new Promise(r => setTimeout(r, 1000));
-
           const res = await fetch(`${BASE_URL}/internal/unlink`, {
             method: "POST",
             headers: { "Content-Type": "application/json", "x-sync-token": SYNC_TOKEN },
@@ -160,44 +168,37 @@ client.on("interactionCreate", async (interaction) => {
 
           if (res.ok) {
             await interaction.editReply("✅ Successfully unlinked your Google account.");
-            await embedAudit("Unlink", "User unlinked their Google account.", user);
-            await interaction.react?.("✅").catch(() => {});
+            await embedAudit("Unlink", "User unlinked their account.", user);
           } else {
             await interaction.editReply("⚠️ Could not reach sync server.");
             await embedAudit("Unlink Failed", "Sync server unreachable.", user, false);
-            await interaction.react?.("❌").catch(() => {});
           }
         } catch (e) {
           await interaction.editReply("⚠️ Could not reach sync server.");
           await embedAudit("Unlink Error", e.message, user, false);
-          await interaction.react?.("❌").catch(() => {});
         }
         break;
       }
 
-      // ---- /wake ----
+      // /wake
       case "wake": {
         await interaction.deferReply({ ephemeral: true });
         try {
           await fetch(`${BASE_URL}/wake`);
-          await new Promise(r => setTimeout(r, 2000));
           await interaction.editReply("✅ Render service is awake and ready!");
-          await embedAudit("Wake", "Render service manually woken by user.", user);
-          await interaction.react?.("✅").catch(() => {});
+          await embedAudit("Wake", "Render server pinged.", user);
         } catch (e) {
-          await interaction.editReply("⚠️ Could not reach Render service.");
+          await interaction.editReply("⚠️ Could not reach server.");
           await embedAudit("Wake Error", e.message, user, false);
-          await interaction.react?.("❌").catch(() => {});
         }
         break;
       }
 
-      // ---- /announce ----
+      // /announce
       case "announce": {
         if (!interaction.member.permissions.has(PermissionFlagsBits.Administrator)) {
-          await interaction.reply({ content: "❌ You must be an admin to use this.", ephemeral: true });
-          await embedAudit("Announce Denied", `${user.tag} tried to use /announce.`, user, false);
-          await interaction.react?.("❌").catch(() => {});
+          await interaction.reply({ content: "❌ Only admins can use this command.", ephemeral: true });
+          await embedAudit("Announce Denied", "Non-admin attempted announcement.", user, false);
           return;
         }
 
@@ -212,26 +213,16 @@ client.on("interactionCreate", async (interaction) => {
           .setFooter({ text: `Announced by ${user.tag}`, iconURL: user.displayAvatarURL() })
           .setTimestamp();
 
-        const content = pingRole ? `${pingRole}` : null;
-
-        await interaction.channel.send({ content, embeds: [embed] });
-        await interaction.reply({ content: "📢 Announcement sent!", ephemeral: true });
-        const details = `**Title:** ${title}\n**Pinged Role:** ${pingRole ? pingRole.name : "None"}\n**Message:** ${message}`;
-        await embedAudit("Announcement", details, user);
-        await interaction.react?.("✅").catch(() => {});
+        await interaction.channel.send({ content: pingRole ? `${pingRole}` : null, embeds: [embed] });
+        await interaction.reply({ content: "📢 Announcement sent.", ephemeral: true });
+        await embedAudit("Announcement", `**${title}** — ${message}`, user);
         break;
       }
-
-      default:
-        await interaction.reply({ content: "❌ Unknown command.", ephemeral: true });
-        await embedAudit("Unknown Command", `User ran: /${name}`, user, false);
-        await interaction.react?.("❌").catch(() => {});
     }
   } catch (err) {
-    console.error(`Command /${name} failed:`, err);
+    console.error(`❌ Command /${name} failed:`, err);
     await interaction.reply({ content: "⚠️ Command failed. Check logs.", ephemeral: true });
     await embedAudit("Command Error", err.message, user, false);
-    await interaction.react?.("❌").catch(() => {});
   }
 });
 
@@ -243,5 +234,5 @@ client.once("ready", () => {
 
 client.login(DISCORD_TOKEN);
 
-// Export client
+// Export client for server.js
 module.exports = { client };
