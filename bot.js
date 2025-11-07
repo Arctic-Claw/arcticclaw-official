@@ -47,7 +47,7 @@ const commands = [
     options: [
       { name: "title", description: "Announcement title", type: 3, required: true },
       { name: "message", description: "Announcement body text", type: 3, required: true },
-      { name: "channel", description: "Channel to send announcement in", type: 7, required: true }
+      { name: "channel", description: "Channel to send announcement in", type: 7, required: true },
       { name: "pingrole", description: "Role to ping", type: 8, required: false },
     ]
   }
@@ -188,8 +188,8 @@ client.on("interactionCreate", async (i) => {
 
         const title = i.options.getString("title");
         const message = i.options.getString("message");
-        const pingRole = i.options.getRole("pingrole");
         const targetChannel = i.options.getChannel("channel");
+        const pingRole = i.options.getRole("pingrole");
 
         if (!targetChannel || targetChannel.type !== ChannelType.GuildText) {
           await i.reply({
