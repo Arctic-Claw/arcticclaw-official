@@ -47,8 +47,8 @@ const commands = [
     options: [
       { name: "title", description: "Announcement title", type: 3, required: true },
       { name: "message", description: "Announcement body text", type: 3, required: true },
-      { name: "pingrole", description: "Role to ping", type: 8, required: false },
       { name: "channel", description: "Channel to send announcement in", type: 7, required: true }
+      { name: "pingrole", description: "Role to ping", type: 8, required: false },
     ]
   }
 ];
