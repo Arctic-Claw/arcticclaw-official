@@ -1,4 +1,4 @@
-// bot.js — Sovrani Documents Discord Bot (Final Stable Version)
+// bot.js — Sovrani Documents Discord Bot
 require("dotenv").config();
 const {
   Client,
@@ -7,8 +7,8 @@ const {
   Routes,
   EmbedBuilder,
   PermissionFlagsBits,
-  ChannelType,
   ActivityType,
+  ChannelType,
 } = require("discord.js");
 const fetch = require("node-fetch");
 
@@ -29,53 +29,33 @@ const client = new Client({
   ],
 });
 
-// ---------- Slash Commands ----------
+// ---------- Slash Command Registration ----------
 const commands = [
-  { name: "help", description: "List all Sovrani commands" },
-  { name: "googlelink", description: "Link your Google account via DM" },
+  { name: "help", description: "List all Sovrani bot commands." },
+  { name: "googlelink", description: "Link your Google account via DM." },
   {
     name: "changeemail",
-    description: "Change your linked Google email",
+    description: "Change your linked Google email.",
     options: [
       {
         name: "email",
-        description: "New Google email",
+        description: "Your new Google email",
         type: 3,
         required: true,
       },
     ],
   },
-  { name: "unlink", description: "Unlink your Google account" },
-  { name: "wake", description: "Wake the Render server" },
+  { name: "unlink", description: "Unlink your Google account." },
+  { name: "wake", description: "Wake up the Render server (if asleep)." },
   {
     name: "announce",
-    description: "Send a server announcement (Admins only)",
+    description: "Post an announcement (Admins only).",
     default_member_permissions: PermissionFlagsBits.Administrator.toString(),
     options: [
-      {
-        name: "title",
-        description: "Announcement title",
-        type: 3,
-        required: true,
-      },
-      {
-        name: "message",
-        description: "Announcement body text",
-        type: 3,
-        required: true,
-      },
-      {
-        name: "channel",
-        description: "Channel to send announcement in",
-        type: 7,
-        required: true,
-      },
-      {
-        name: "pingrole",
-        description: "Role to ping (optional)",
-        type: 8,
-        required: false,
-      },
+      { name: "title", description: "Announcement title", type: 3, required: true },
+      { name: "message", description: "Announcement body", type: 3, required: true },
+      { name: "channel", description: "Channel to send announcement", type: 7, required: true },
+      { name: "pingrole", description: "Role to ping", type: 8, required: false },
     ],
   },
 ];
@@ -84,33 +64,33 @@ const rest = new REST({ version: "10" }).setToken(DISCORD_TOKEN);
 (async () => {
   try {
     console.log("🌀 Registering slash commands...");
-    await rest.put(Routes.applicationGuildCommands(CLIENT_ID, GUILD_ID), { body: commands });
-    console.log("✅ Slash commands registered.");
+    await rest.put(Routes.applicationGuildCommands(CLIENT_ID, GUILD_ID), {
+      body: commands,
+    });
+    console.log("✅ Slash commands registered");
   } catch (err) {
     console.error("❌ Command registration failed:", err);
   }
 })();
 
-// ---------- Audit Logging ----------
+// ---------- Helper: Audit Log ----------
 async function embedAudit(title, desc, user, success = true) {
   try {
-    const color = "#cb953a";
+    const color = success ? "#cb953a" : "#d4a259";
     const channel = await client.channels.fetch(AUDIT_CHANNEL_ID).catch(() => null);
     if (!channel) return;
-
     const embed = new EmbedBuilder()
       .setColor(color)
-      .setTitle(success ? `✅ ${title}` : `⚠️ ${title}`)
+      .setTitle(success ? `🟢 ${title}` : `⚠️ ${title}`)
       .setDescription(desc)
       .setFooter({
         text: `Executed by ${user?.tag || "System"}`,
         iconURL: user?.displayAvatarURL() || null,
       })
       .setTimestamp();
-
     await channel.send({ embeds: [embed] });
   } catch (e) {
-    console.error("[AUDIT] Failed:", e.message);
+    console.error("[AUDIT ERROR]", e.message);
   }
 }
 
@@ -122,23 +102,19 @@ client.on("interactionCreate", async (i) => {
 
   try {
     switch (n) {
-      // /help
+      // ---------------- Help ----------------
       case "help": {
         const embed = new EmbedBuilder()
           .setColor("#cb953a")
-          .setTitle("📘 Sovrani Bot Help Menu")
+          .setTitle("📘 Sovrani Bot Commands")
           .setDescription(`
-> **Available Commands**
 **/googlelink** — Link your Google account.  
 **/changeemail** — Change your linked email.  
 **/unlink** — Unlink your Google account.  
-**/wake** — Wake the Render server.  
-**/announce** — Send announcements (Admins only).
+**/announce** — Admin-only announcement.  
+**/wake** — Wake the Render server.
 `)
-          .setFooter({
-            text: "Sovrani Documents",
-            iconURL: client.user.displayAvatarURL(),
-          })
+          .setFooter({ text: "Sovrani Documents", iconURL: client.user.displayAvatarURL() })
           .setTimestamp();
 
         await i.reply({ embeds: [embed], flags: 64 });
@@ -146,27 +122,21 @@ client.on("interactionCreate", async (i) => {
         break;
       }
 
-      // /googlelink
+      // ---------------- Google Link ----------------
       case "googlelink": {
         const link = `${BASE_URL}/auth/link?discordId=${u.id}`;
         try {
           await u.send(`🔗 Link your Google Account:\n${link}`);
-          await i.reply({
-            content: "📩 Check your DMs to continue verification.",
-            flags: 64,
-          });
+          await i.reply({ content: "📩 Check your DMs to continue Google verification.", flags: 64 });
           await embedAudit("Google Link", `DM sent to ${u.tag}`, u);
         } catch {
-          await i.reply({
-            content: "❌ I couldn't DM you. Please open your DMs.",
-            flags: 64,
-          });
+          await i.reply({ content: "❌ I couldn't DM you. Open your DMs.", flags: 64 });
           await embedAudit("Google Link Failed", "Could not send DM.", u, false);
         }
         break;
       }
 
-      // /changeemail
+      // ---------------- Change Email ----------------
       case "changeemail": {
         const newEmail = i.options.getString("email");
         if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(newEmail)) {
@@ -181,7 +151,7 @@ client.on("interactionCreate", async (i) => {
             method: "POST",
             headers: {
               "Content-Type": "application/json",
-              "x-sync-token": SYNC_TOKEN,
+              "x-sync-token": SYNC_TOKEN.toString(),
             },
             body: JSON.stringify({
               discordId: u.id,
@@ -190,25 +160,21 @@ client.on("interactionCreate", async (i) => {
             }),
           });
 
-          let data = {};
-          try { data = await res.json(); } catch {}
-          const success = res.ok && (data.ok || data.success || data.ok === undefined);
-
-          if (success) {
-            await i.editReply(`✅ Email updated to **${newEmail}** and re-synced.`);
-            await embedAudit("Change Email", `Email changed to ${newEmail}`, u);
+          if (res.ok) {
+            await i.editReply(`✅ Email updated to **${newEmail}** and groups re-synced.`);
+            await embedAudit("Change Email", `Updated to ${newEmail}`, u);
           } else {
-            await i.editReply(`⚠️ Sync server error: ${data.message || res.status}`);
-            await embedAudit("Change Email Failed", data.message || `HTTP ${res.status}`, u, false);
+            await i.editReply("⚠️ Could not reach sync server.");
+            await embedAudit("Change Email Failed", "Sync server error.", u, false);
           }
-        } catch (e) {
+        } catch (err) {
           await i.editReply("⚠️ Could not reach sync server.");
-          await embedAudit("Change Email Error", e.message, u, false);
+          await embedAudit("Change Email Error", err.message, u, false);
         }
         break;
       }
 
-      // /unlink
+      // ---------------- Unlink ----------------
       case "unlink": {
         await i.deferReply({ flags: 64 });
         try {
@@ -216,7 +182,7 @@ client.on("interactionCreate", async (i) => {
             method: "POST",
             headers: {
               "Content-Type": "application/json",
-              "x-sync-token": SYNC_TOKEN,
+              "x-sync-token": SYNC_TOKEN.toString(),
             },
             body: JSON.stringify({
               discordId: u.id,
@@ -224,16 +190,12 @@ client.on("interactionCreate", async (i) => {
             }),
           });
 
-          let data = {};
-          try { data = await res.json(); } catch {}
-          const success = res.ok && (data.ok || data.success || data.ok === undefined);
-
-          if (success) {
-            await i.editReply("✅ Successfully unlinked your Google account.");
+          if (res.ok) {
+            await i.editReply("✅ Successfully unlinked your Google account and removed groups.");
             await embedAudit("Unlink", "User unlinked their account.", u);
           } else {
-            await i.editReply(`⚠️ Could not unlink: ${data.message || res.status}`);
-            await embedAudit("Unlink Failed", data.message || `HTTP ${res.status}`, u, false);
+            await i.editReply("⚠️ Could not reach sync server.");
+            await embedAudit("Unlink Failed", "Sync server unreachable.", u, false);
           }
         } catch (e) {
           await i.editReply("⚠️ Could not reach sync server.");
@@ -242,13 +204,13 @@ client.on("interactionCreate", async (i) => {
         break;
       }
 
-      // /wake
+      // ---------------- Wake ----------------
       case "wake": {
         await i.deferReply({ flags: 64 });
         try {
           await fetch(`${BASE_URL}/wake`);
           await i.editReply("✅ Render service is awake and ready!");
-          await embedAudit("Wake", "Render server pinged.", u);
+          await embedAudit("Wake", "Render server pinged successfully.", u);
         } catch (e) {
           await i.editReply("⚠️ Could not reach server.");
           await embedAudit("Wake Error", e.message, u, false);
@@ -256,7 +218,7 @@ client.on("interactionCreate", async (i) => {
         break;
       }
 
-      // /announce
+      // ---------------- Announce ----------------
       case "announce": {
         if (!i.member.permissions.has(PermissionFlagsBits.Administrator)) {
           await i.reply({ content: "❌ Only admins can use this command.", flags: 64 });
@@ -270,11 +232,8 @@ client.on("interactionCreate", async (i) => {
         const pingRole = i.options.getRole("pingrole");
 
         if (!targetChannel || targetChannel.type !== ChannelType.GuildText) {
-          await i.reply({
-            content: "⚠️ Please select a valid text channel.",
-            flags: 64,
-          });
-          await embedAudit("Announce Failed", "Invalid channel selected.", u, false);
+          await i.reply({ content: "⚠️ Invalid channel selected.", flags: 64 });
+          await embedAudit("Announce Failed", "Invalid channel.", u, false);
           return;
         }
 
@@ -285,31 +244,22 @@ client.on("interactionCreate", async (i) => {
           .setFooter({ text: `Announced by ${u.tag}`, iconURL: u.displayAvatarURL() })
           .setTimestamp();
 
-        await targetChannel.send({
-          content: pingRole ? `${pingRole}` : null,
-          embeds: [embed],
-        });
+        await targetChannel.send({ content: pingRole ? `${pingRole}` : null, embeds: [embed] });
+        await i.reply({ content: `📢 Announcement sent to ${targetChannel}.`, flags: 64 });
 
-        await i.reply({
-          content: `📢 Announcement sent to ${targetChannel}.`,
-          flags: 64,
-        });
-
-        const logDetails = `**Channel:** ${targetChannel}\n${pingRole ? `**Pinged:** ${pingRole}` : "*No ping role*"}\n**Title:** ${title}`;
+        const logDetails = `
+**Channel:** ${targetChannel}
+${pingRole ? `**Pinged:** ${pingRole}` : "*No ping role*"}
+**Title:** ${title}
+**Message:** ${message.length > 1000 ? message.slice(0, 1000) + "..." : message}
+`;
         await embedAudit("Announcement", logDetails, u);
         break;
       }
     }
   } catch (err) {
     console.error(`❌ Command /${n} failed:`, err);
-    try {
-      if (!i.replied && !i.deferred)
-        await i.reply({ content: "⚠️ Command failed. Check logs.", flags: 64 });
-      else if (i.deferred)
-        await i.editReply("⚠️ Command failed. Check logs.");
-    } catch {
-      console.warn("⚠️ Tried to send multiple responses to one interaction.");
-    }
+    if (!i.replied) await i.reply({ content: "⚠️ Command failed. Check logs.", flags: 64 });
     await embedAudit("Command Error", err.message, u, false);
   }
 });
@@ -317,9 +267,7 @@ client.on("interactionCreate", async (i) => {
 // ---------- Status ----------
 client.once("ready", () => {
   console.log(`🤖 Logged in as ${client.user.tag}`);
-  client.user.setActivity("/help | Sovrani Docs", {
-    type: ActivityType.Watching,
-  });
+  client.user.setActivity("/help | Sovrani Docs", { type: ActivityType.Watching });
 });
 
 client.login(DISCORD_TOKEN);
