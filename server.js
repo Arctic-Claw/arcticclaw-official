@@ -40,10 +40,7 @@ const ROLE_TO_GROUP = {
   "1416498794807427183": "sovsda@arcticclawofficial.com",
   "1434950382278148137": "sovsda@arcticclawofficial.com",
   "1411376908527996948": "sovsda@arcticclawofficial.com",
-  "1409109638963789834": "sovcommand@arcticclawofficial.com",
   "1409109638963789834": "sovoverseer@arcticclawofficial.com",
-  "1409109638963789834": "sovmoderation@arcticclawofficial.com",
-  "1409109638963789834": "sovsda@arcticclawofficial.com",
 };
 
 const MAPPED_GROUPS = new Set(Object.values(ROLE_TO_GROUP));
