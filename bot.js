@@ -1,12 +1,12 @@
 require("dotenv").config();
-const { 
-  Client, 
-  GatewayIntentBits, 
-  REST, 
-  Routes, 
-  SlashCommandBuilder, 
-  EmbedBuilder, 
-  PermissionFlagsBits 
+const {
+  Client,
+  GatewayIntentBits,
+  REST,
+  Routes,
+  SlashCommandBuilder,
+  EmbedBuilder,
+  PermissionFlagsBits,
 } = require("discord.js");
 const fetch = require("node-fetch");
 
@@ -16,6 +16,7 @@ const BASE_URL = process.env.BASE_URL;
 const SYNC_TOKEN = process.env.SYNC_TOKEN;
 const AUDIT_CHANNEL_ID = process.env.AUDIT_CHANNEL_ID;
 const CLIENT_ID = process.env.CLIENT_ID;
+const GUILD_ID = "1409101511216201801"; // 👈 Replace with your actual guild ID
 
 // ---------- Client ----------
 const client = new Client({
@@ -31,64 +32,46 @@ const client = new Client({
 
 // ---------- Slash Commands ----------
 const commands = [
-  new SlashCommandBuilder()
-    .setName("help")
-    .setDescription("Show available commands"),
+  new SlashCommandBuilder().setName("help").setDescription("Show available commands"),
 
-  new SlashCommandBuilder()
-    .setName("googlelink")
-    .setDescription("Link your Google Account for Sovrani access"),
+  new SlashCommandBuilder().setName("googlelink").setDescription("Link your Google Account for Sovrani access"),
 
-  new SlashCommandBuilder()
-    .setName("wakebot")
-    .setDescription("Wake the bot if it's asleep (Render free-tier)"),
+  new SlashCommandBuilder().setName("wakebot").setDescription("Wake the bot if it's asleep (Render free-tier)"),
 
   new SlashCommandBuilder()
     .setName("changeemail")
     .setDescription("Change your linked Google email address")
-    .addStringOption(option =>
-      option.setName("email")
-        .setDescription("Your new email (e.g. you@example.com)")
-        .setRequired(true)
+    .addStringOption((option) =>
+      option.setName("email").setDescription("Your new email (e.g. you@example.com)").setRequired(true)
     ),
 
-  new SlashCommandBuilder()
-    .setName("unlink")
-    .setDescription("Unlink your Google account from Sovrani"),
+  new SlashCommandBuilder().setName("unlink").setDescription("Unlink your Google account from Sovrani"),
 
   new SlashCommandBuilder()
     .setName("announce")
-    .setDescription("Send a styled announcement to a channel (Admins only)")
-    .addStringOption(option =>
-      option.setName("title")
-        .setDescription("Announcement title")
-        .setRequired(true)
+    .setDescription("Send a styled announcement (Admins only)")
+    .addStringOption((option) =>
+      option.setName("title").setDescription("Announcement title").setRequired(true)
     )
-    .addStringOption(option =>
-      option.setName("message")
-        .setDescription("The main body of the announcement")
-        .setRequired(true)
+    .addStringOption((option) =>
+      option.setName("message").setDescription("The announcement body text").setRequired(true)
     )
-    .addChannelOption(option =>
-      option.setName("channel")
-        .setDescription("The channel to post in")
-        .setRequired(true)
+    .addChannelOption((option) =>
+      option.setName("channel").setDescription("Where to post the announcement").setRequired(true)
     )
-    .addRoleOption(option =>
-      option.setName("role")
-        .setDescription("Optionally mention a role")
-        .setRequired(false)
+    .addRoleOption((option) =>
+      option.setName("role").setDescription("Optionally mention a role").setRequired(false)
     )
-    .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
-].map(cmd => cmd.toJSON());
+    .setDefaultMemberPermissions(PermissionFlagsBits.Administrator),
+].map((cmd) => cmd.toJSON());
 
 // ---------- Register Commands ----------
 async function registerCommands() {
   const rest = new REST({ version: "10" }).setToken(DISCORD_TOKEN);
   try {
-    console.log("🔄 Registering global slash commands...");
-    await rest.put(Routes.applicationCommands(CLIENT_ID), { body: commands });
-    console.log("✅ Slash commands registered.");
+    console.log("🔄 Registering guild slash commands (instant)...");
+    await rest.put(Routes.applicationGuildCommands(CLIENT_ID, GUILD_ID), { body: commands });
+    console.log("✅ Commands registered instantly to guild:", GUILD_ID);
   } catch (err) {
     console.error("Command registration failed:", err);
   }
@@ -118,7 +101,7 @@ client.once("ready", async () => {
   await registerCommands();
 
   client.user.setPresence({
-    activities: [{ name: "/help | sovrani.gg", type: 3 }],
+    activities: [{ name: "/help | sovrani.gg", type: 3 }], // Watching
     status: "online",
   });
 });
@@ -138,7 +121,7 @@ client.on("interactionCreate", async (interaction) => {
           "• `/changeemail <email>` → Change your linked email\n" +
           "• `/unlink` → Unlink your account\n" +
           "• `/wakebot` → Wake the service\n" +
-          "• `/announce` → Post an announcement (admins only)\n",
+          "• `/announce` → Create an announcement (admins only)\n",
         ephemeral: true,
       });
       await logCommand(interaction, "Displayed help ✅");
@@ -169,10 +152,10 @@ client.on("interactionCreate", async (interaction) => {
         .setTimestamp();
 
       const mention = role ? `${role}` : "";
-
       await channel.send({ content: mention, embeds: [embed] });
+
       await interaction.reply({ content: `✅ Announcement sent in ${channel}`, ephemeral: true });
-      await logCommand(interaction, `Announcement posted in #${channel.name} ${role ? `(pinged ${role.name})` : ""} ✅`);
+      await logCommand(interaction, `Announcement in #${channel.name} ${role ? `(pinged ${role.name})` : ""} ✅`);
       return;
     }
 
@@ -211,7 +194,7 @@ client.on("interactionCreate", async (interaction) => {
     if (name === "changeemail") {
       const newEmail = interaction.options.getString("email", true);
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(newEmail)) {
-        await interaction.reply({ content: "❌ That doesn't look like a valid email.", ephemeral: true });
+        await interaction.reply({ content: "❌ Invalid email format.", ephemeral: true });
         await logCommand(interaction, "Failed ❌ (Invalid email)");
         return;
       }
@@ -235,11 +218,11 @@ client.on("interactionCreate", async (interaction) => {
           await interaction.editReply(`✅ Email updated and groups re-synced for **${newEmail}**`);
           await logCommand(interaction, `Success ✅ (Updated to ${newEmail})`);
         } else {
-          await interaction.editReply("⚠️ Email updated, but sync server returned an error.");
+          await interaction.editReply("⚠️ Sync server returned an error.");
           await logCommand(interaction, "Failed ⚠️ (Server error)");
         }
       } catch (err) {
-        await interaction.editReply("❌ Failed to update email. Try again later.");
+        await interaction.editReply("❌ Failed to update email.");
         await logCommand(interaction, "Failed ❌ (Internal error)");
       }
       return;
@@ -265,11 +248,11 @@ client.on("interactionCreate", async (interaction) => {
           await interaction.editReply("✅ Your Google account has been unlinked and removed from all groups.");
           await logCommand(interaction, "Unlinked ✅");
         } else {
-          await interaction.editReply("⚠️ Failed to unlink your account. Try again later.");
+          await interaction.editReply("⚠️ Failed to unlink your account.");
           await logCommand(interaction, "Failed ⚠️ (Server error)");
         }
       } catch (err) {
-        await interaction.editReply("❌ Could not reach the sync server.");
+        await interaction.editReply("❌ Could not reach sync server.");
         await logCommand(interaction, "Failed ❌ (Internal error)");
       }
       return;
