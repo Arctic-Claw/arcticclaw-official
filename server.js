@@ -310,6 +310,57 @@ app.get("/wake", (_req, res) => {
   res.send("✅ Server awake and bot loading…");
   console.log("[WAKE] Wake signal received — service is active.");
 });
+// ---- Internal unlink endpoint ----
+app.post("/internal/unlink", async (req, res) => {
+  try {
+    if (!SYNC_TOKEN || req.headers["x-sync-token"] !== SYNC_TOKEN) {
+      return res.status(401).send("Unauthorized");
+    }
+    const { discordId, reason } = req.body || {};
+    if (!discordId) return res.status(400).send("Missing discordId");
+
+    const googleEmail = await getUser(discordId);
+    if (!googleEmail) return res.status(404).send("User not found in DB.");
+
+    // Remove from all mapped Google Groups
+    const admin = getAdminClient();
+    const removals = [];
+    for (const groupEmail of MAPPED_GROUPS) {
+      try {
+        await admin.members.delete({ groupKey: groupEmail, memberKey: googleEmail });
+        removals.push(groupEmail);
+      } catch (e) {
+        if (e.code !== 404) console.error("unlink error:", e?.message || e);
+      }
+    }
+
+    await auditLog(`[Unlink] ${googleEmail} (${discordId}) removed from: [${removals.join(", ")}] ${reason ? "Reason: " + reason : ""}`);
+    res.json({ ok: true, removed: removals });
+  } catch (e) {
+    console.error("/internal/unlink error:", e?.message || e);
+    res.status(500).send("Internal error");
+  }
+});
+
+// ---- Optional: internal endpoint to change email directly ----
+app.post("/internal/changeemail", async (req, res) => {
+  try {
+    if (!SYNC_TOKEN || req.headers["x-sync-token"] !== SYNC_TOKEN) {
+      return res.status(401).send("Unauthorized");
+    }
+    const { discordId, newEmail, reason } = req.body || {};
+    if (!discordId || !newEmail) return res.status(400).send("Missing discordId or newEmail");
+
+    await saveUser(discordId, newEmail);
+    const result = await syncGroups(discordId);
+
+    await auditLog(`[Email Change] ${newEmail} (${discordId}) ${reason || ""}`);
+    res.json({ ok: true, ...result });
+  } catch (e) {
+    console.error("/internal/changeemail error:", e?.message || e);
+    res.status(500).send("Internal error");
+  }
+});
 
 // ---------- Start server ----------
 app.listen(PORT, () => console.log(`🚀 Server running on ${BASE_URL}`));
