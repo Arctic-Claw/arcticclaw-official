@@ -394,6 +394,32 @@ client.on("interactionCreate", async (i) => {
       }
 
       // -------------------- UPDATE EMAIL --------------------
+      case "updateemail": {
+        try {
+          await i.deferReply({ flags: 64 }); // respond immediately (ephemeral)
+
+          const res = await fetch(`${BASE_URL}/internal/updateemail`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "x-sync-token": SYNC_TOKEN },
+            body: JSON.stringify({ discordId: i.user.id }),
+          });
+
+          if (res.ok) {
+            await i.editReply("✅ Your linked Google groups have been re-synced.");
+            await embedAudit("Update Email", "User re-synced their groups.", i.user);
+          } else {
+            const text = await res.text();
+            await i.editReply("⚠️ Re-sync failed: " + text);
+            await embedAudit("Update Email Failed", text, i.user, false);
+          }
+        } catch (err) {
+          await i.editReply("⚠️ Command failed: " + err.message);
+          await embedAudit("Update Email Error", err.message, i.user, false);
+        }  
+        break;
+      }
+
+      // -------------------- UPDATE USER --------------------
       case "updateuser": {
         if (!i.member.permissions.has(PermissionFlagsBits.Administrator)) {
           await i.reply({ content: "❌ Only admins can use this command.", flags: 64 });
@@ -402,8 +428,8 @@ client.on("interactionCreate", async (i) => {
         }
 
         const target = i.options.getUser("user");
+        await i.deferReply({ flags: 64 });
 
-        await i.deferReply({ ephemeral: true });
         try {
           const res = await fetch(`${BASE_URL}/internal/updateuser`, {
             method: "POST",
@@ -422,30 +448,6 @@ client.on("interactionCreate", async (i) => {
         } catch (err) {
           await i.editReply("⚠️ Command failed: " + err.message);
           await embedAudit("Update User Error", err.message, i.user, false);
-        }
-        break;
-      }     
-
-      // -------------------- UPDATE USER --------------------
-      case "updateemail": {
-        await i.deferReply({ ephemeral: true });
-        try {
-          const res = await fetch(`${BASE_URL}/internal/updateemail`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json", "x-sync-token": SYNC_TOKEN },
-            body: JSON.stringify({ discordId: i.user.id })
-          });
-
-          if (res.ok) {
-            await i.editReply("✅ Your Google groups have been re-synced successfully.");
-            await embedAudit("Update Email", "User re-synced their groups.", i.user);
-          } else {
-            await i.editReply("⚠️ Failed to re-sync your account.");
-            await embedAudit("Update Email Failed", "Server returned an error.", i.user, false);
-          }
-        } catch (err) {
-          await i.editReply("⚠️ Could not reach sync server.");
-          await embedAudit("Update Email Error", err.message, i.user, false);
         }
         break;
       }
