@@ -5,8 +5,8 @@ const {
   Routes,
   EmbedBuilder,
   PermissionFlagsBits,
-  ActivityType,
   ChannelType,
+  ActivityType
 } = require("discord.js");
 const fetch = require("node-fetch");
 require("dotenv").config();
@@ -19,33 +19,21 @@ const SYNC_TOKEN = process.env.SYNC_TOKEN;
 const AUDIT_CHANNEL_ID = process.env.AUDIT_CHANNEL_ID;
 
 const client = new Client({
-  intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers],
+  intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers, GatewayIntentBits.GuildMessages],
 });
 
-// -------------------- Audit Log Helper --------------------
-async function auditLog(title, details, user = null, success = true) {
-  try {
-    if (!client || !AUDIT_CHANNEL_ID) return;
-    const channel = await client.channels.fetch(AUDIT_CHANNEL_ID);
-    if (!channel) return;
+client.once("ready", () => {
+  console.log(`🤖 Logged in as ${client.user.tag}`);
+  client.user.setPresence({
+    activities: [{ name: "Sovrani Documents", type: ActivityType.Watching }],
+    status: "online",
+  });
+});
 
-    const embed = new EmbedBuilder()
-      .setColor(success ? "#cb953a" : "#a83232")
-      .setTitle(`📜 ${title}`)
-      .setDescription(details)
-      .setFooter({ text: user?.tag || "System", iconURL: user?.displayAvatarURL() })
-      .setTimestamp();
-
-    await channel.send({ embeds: [embed] });
-    console.log(`[AUDIT] ${title}: ${details}`);
-  } catch (err) {
-    console.error("[AUDIT ERROR]", err.message);
-  }
-}
-
-// -------------------- Slash Command Registration --------------------
+// -------------------- Register Commands --------------------
 (async () => {
   const rest = new REST({ version: "10" }).setToken(DISCORD_TOKEN);
+
   const commands = [
     {
       name: "help",
@@ -54,6 +42,23 @@ async function auditLog(title, details, user = null, success = true) {
     {
       name: "googlelink",
       description: "Link your Google account via DM",
+    },
+    {
+      name: "updateemail",
+      description: "Re-sync your linked Google account and update your groups."
+    },
+    {
+      name: "updateuser",
+      description: "Admin-only: Update another user’s groups and remove outdated ones.",
+      default_member_permissions: PermissionFlagsBits.Administrator.toString(),
+      options: [
+        {
+          name: "user",
+          description: "Select the user to update.",
+          type: 6, // USER type
+          required: true
+        }
+      ]
     },
     {
       name: "changeemail",
@@ -76,48 +81,9 @@ async function auditLog(title, details, user = null, success = true) {
       description: "Wake the Render server",
     },
     {
-      name: "loa",
-      description: "Submit a Leave of Absence",
-      options: [
-        {
-          name: "tag",
-          description: "Select your TAG",
-          type: 3,
-          required: true,
-          choices: [
-            { name: "Recruit (REC)", value: "REC" },
-            { name: "Enlisted (ENS)", value: "ENS" },
-            { name: "Lieutenant (LT)", value: "LT" },
-            { name: "Captain (CPT)", value: "CPT" },
-            { name: "Major (MAJ)", value: "MAJ" },
-            { name: "Colonel (COL)", value: "COL" },
-            { name: "General (GEN)", value: "GEN" },
-          ],
-        },
-        {
-          name: "start",
-          description: "Start date (MM/DD/YYYY)",
-          type: 3,
-          required: true,
-        },
-        {
-          name: "end",
-          description: "End date (MM/DD/YYYY)",
-          type: 3,
-          required: true,
-        },
-        {
-          name: "reason",
-          description: "Reason for LOA",
-          type: 3,
-          required: true,
-        },
-      ],
-    },
-    {
       name: "announce",
       description: "Send a server announcement (Admins only)",
-      default_member_permissions: "8",
+      default_member_permissions: String(PermissionFlagsBits.Administrator),
       options: [
         {
           name: "title",
@@ -146,18 +112,46 @@ async function auditLog(title, details, user = null, success = true) {
       ],
     },
     {
-      name: "updateemail",
-      description: "Update your Google-linked roles manually",
-    },
-    {
-      name: "updateuser",
-      description: "Force update a user’s linked roles (Admins only)",
-      default_member_permissions: "8",
+      name: "loa",
+      description: "Submit a Leave of Absence (LOA)",
       options: [
         {
-          name: "user",
-          description: "Select a user to update",
-          type: 6,
+          name: "tag",
+          description: "Your Sovrani tag or division",
+          type: 3,
+          required: true,
+          choices: [
+            { name: "Recruit (REC)", value: "REC" },
+            { name: "Enlisted 1 (ENL1)", value: "ENL1" },
+            { name: "Enlisted 2 (ENL2)", value: "ENL2" },
+            { name: "Enlisted 3 (ENL3)", value: "ENL3" },
+            { name: "Corporal (CORP)", value: "CORP" },
+            { name: "Specialist (SPL)", value: "SPL" },
+            { name: "Sergeant (SGT)", value: "SGT" },
+            { name: "Staff Sergeant (STAFF SGT)", value: "STAFF SGT" },
+            { name: "Deputy Commander (DCMDR)", value: "DCMDR" },
+            { name: "Commander (CMDR)", value: "CMDR" },
+            { name: "Lieutenant (LT)", value: "LT" },
+            { name: "Captain (CAPT)", value: "CAPT" },
+            { name: "Leadership (SOV)", value: "SOV" },
+          ],
+        },
+        {
+          name: "start_date",
+          description: "Start date (MM/DD/YYYY)",
+          type: 3,
+          required: true,
+        },
+        {
+          name: "end_date",
+          description: "End date (MM/DD/YYYY)",
+          type: 3,
+          required: true,
+        },
+        {
+          name: "reason",
+          description: "Reason for your LOA",
+          type: 3,
           required: true,
         },
       ],
@@ -173,145 +167,334 @@ async function auditLog(title, details, user = null, success = true) {
   }
 })();
 
-// -------------------- Interaction Handler --------------------
+// -------------------- Audit Helper --------------------
+async function auditLog(text) {
+  console.log("[AUDIT]", text);
+  try {
+    if (!client || !AUDIT_CHANNEL_ID) return;
+    const channel = await client.channels.fetch(AUDIT_CHANNEL_ID);
+    if (channel) await channel.send(text);
+  } catch (e) {
+    console.error("[AUDIT ERROR]", e?.message || e);
+  }
+}
+
+// -------------------- Command Handling --------------------
 client.on("interactionCreate", async (i) => {
   if (!i.isChatInputCommand()) return;
 
+  const n = i.commandName;
+  const u = i.user;
+
   try {
-    const n = i.commandName;
+    switch (n) {
+      // -------------------- HELP --------------------
+      case "help": {
+        const embed = new EmbedBuilder()
+          .setColor("#cb953a")
+          .setTitle("📘 Sovrani Documents Bot Commands")
+          .setDescription(
+            "**/googlelink** – Link your Google account via DM\n" +
+            "**/changeemail** – Change your linked Google email\n" +
+            "**/updateemail** – Re-sync your account and update your Google Groups\n" +
+            "**/unlink** – Unlink your Google account\n" +
+            "**/loa** – Submit a Leave of Absence\n" +
+            "**/updateuser** – Refresh a user's groups and remove outdated ones (admins only\n" +
+            "**/wake** – Wake the server if it’s asleep (admins only)\n" +
+            "**/announce** – Send a public announcement (admins only)"
+          )
+          .setFooter({ text: "Sovrani Documents", iconURL: client.user.displayAvatarURL() })
+          .setTimestamp();
+        await i.reply({ embeds: [embed], flags: 64 });
+        break;
+      }
 
-    // -------------------- HELP --------------------
-    if (n === "help") {
-      const embed = new EmbedBuilder()
-        .setColor("#cb953a")
-        .setTitle("📘 Sovrani Bot Commands")
-        .setDescription(
-          "**/googlelink** – Link your Google account via DM\n" +
-          "**/changeemail** – Change your linked Google email\n" +
-          "**/unlink** – Unlink your Google account\n" +
-          "**/loa** – Submit a Leave of Absence\n" +
-          "**/wake** – Wake the server if it’s asleep (admins only)\n" +
-          "**/announce** – Send a public announcement (admins only)\n" +
-          "**/updateemail** – Update your Google-linked roles manually\n" +
-          "**/updateuser** – Force update another user’s linked roles (admins only)"
-        )
-        .setFooter({ text: "Sovrani Documents", iconURL: i.client.user.displayAvatarURL() });
+      // -------------------- GOOGLE LINK --------------------
+      case "googlelink": {
+        const dm = await u.createDM();
+        const link = `${BASE_URL}/auth/link?discordId=${u.id}`;
+        const embed = new EmbedBuilder()
+          .setColor("#cb953a")
+          .setTitle("🔗 Link Your Google Account")
+          .setDescription(`Click the link below to link your Sovrani Google account:\n[Link Google Account](${link})`)
+          .setFooter({ text: "Sovrani Documents • Secure Link", iconURL: client.user.displayAvatarURL() })
+          .setTimestamp();
+        await dm.send({ embeds: [embed] });
+        await i.reply({ content: "✅ Check your DMs for the linking link.", flags: 64 });
+        await auditLog("Google Link Requested", `DM sent to ${u.tag} (${u.id})`, u);
+        break;
+      }
 
-      await i.reply({ embeds: [embed], flags: 64 });
-      return;
-    }
+      // -------------------- CHANGE EMAIL --------------------
+      case "changeemail": {
+        const newEmail = i.options.getString("email");
+        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(newEmail)) {
+          const invalid = new EmbedBuilder()
+            .setColor("#cb953a")
+            .setTitle("⚠️ Invalid Email")
+            .setDescription("That doesn’t look like a valid email address.")
+            .setFooter({ text: `Attempted by ${u.tag}`, iconURL: u.displayAvatarURL() })
+            .setTimestamp();
+          await i.reply({ embeds: [invalid], flags: 64 });
+          await auditLog("Change Email Failed", "Invalid email format entered.", u, false);
+          return;
+        }
 
-    // -------------------- WAKE --------------------
-    if (n === "wake") {
-      await i.reply({ content: "🌐 Pinging the Render server...", flags: 64 });
-      await fetch(`${BASE_URL}/wake`).then(() => {
-        i.followUp({ content: "✅ Server is awake.", flags: 64 });
-      });
-      return;
-    }
+        await i.deferReply({ flags: 64 });
+        try {
+          const res = await fetch(`${BASE_URL}/internal/changeemail`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "x-sync-token": SYNC_TOKEN },
+            body: JSON.stringify({
+              discordId: u.id,
+              newEmail,
+              reason: "Email changed via /changeemail",
+            }),
+          });
 
-    // -------------------- LOA --------------------
-    if (n === "loa") {
-      const tag = i.options.getString("tag");
-      const start = i.options.getString("start");
-      const end = i.options.getString("end");
-      const reason = i.options.getString("reason");
-      const username = i.user.username;
+          const data = await res.json();
 
-      // Validate date format
-      const dateRegex = /^\d{2}\/\d{2}\/\d{4}$/;
-      if (!dateRegex.test(start) || !dateRegex.test(end)) {
+          if (res.ok && data.ok) {
+            const embed = new EmbedBuilder()
+              .setColor("#cb953a")
+              .setTitle("✅ Email Updated & Groups Transferred")
+              .setDescription(
+                `**New Email:** ${newEmail}\n**Transferred Groups:** ${
+                  data.transferred?.length ? data.transferred.join(", ") : "None"
+                }\n**Removed from Old:** ${
+                  data.removed?.length ? data.removed.join(", ") : "None"
+                }`
+              )
+              .setFooter({ text: `Changed by ${u.tag}`, iconURL: u.displayAvatarURL() })
+              .setTimestamp();
+
+            await i.editReply({ embeds: [embed] });
+            await auditLog(
+              "Change Email",
+              `Transferred groups from old email to new: ${newEmail}`,
+              u
+            );
+          } else {
+            const fail = new EmbedBuilder()
+              .setColor("#cb953a")
+              .setTitle("⚠️ Email Change Failed")
+              .setDescription("Could not reach sync server or encountered an internal error.")
+              .setFooter({ text: `Attempted by ${u.tag}`, iconURL: u.displayAvatarURL() })
+              .setTimestamp();
+            await i.editReply({ embeds: [fail] });
+            await auditLog("Change Email Failed", "Sync server error.", u, false);
+          }
+        } catch (e) {
+          const errEmbed = new EmbedBuilder()
+            .setColor("#cb953a")
+            .setTitle("⚠️ Unexpected Error")
+            .setDescription(`\`${e.message}\``)
+            .setFooter({ text: `Attempted by ${u.tag}`, iconURL: u.displayAvatarURL() })
+            .setTimestamp();
+          await i.editReply({ embeds: [errEmbed] });
+          await auditLog("Change Email Error", e.message, u, false);
+        }
+        break;
+      }
+
+      // -------------------- UNLINK --------------------
+      case "unlink": {
+        await i.deferReply({ flags: 64 });
+        try {
+          const res = await fetch(`${BASE_URL}/internal/unlink`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "x-sync-token": SYNC_TOKEN },
+            body: JSON.stringify({ discordId: u.id }),
+          });
+
+          const data = await res.json();
+          if (res.ok && data.ok) {
+            const embed = new EmbedBuilder()
+              .setColor("#cb953a")
+              .setTitle("🗑️ Account Unlinked")
+              .setDescription(
+                `Removed your email from:\n${data.removed.join(", ") || "No groups removed."}`
+              )
+              .setFooter({ text: `Requested by ${u.tag}`, iconURL: u.displayAvatarURL() })
+              .setTimestamp();
+            await i.editReply({ embeds: [embed] });
+            await auditLog("Unlink", `Removed ${u.tag} from all linked groups.`, u);
+          }
+        } catch (e) {
+          await i.editReply({
+            content: "⚠️ Failed to unlink. Check logs.",
+            flags: 64,
+          });
+          await auditLog("Unlink Error", e.message, u, false);
+        }
+        break;
+      }
+
+      // -------------------- WAKE --------------------
+      case "wake": {
+        try {
+          const res = await fetch(`${BASE_URL}/wake`);
+          if (res.ok) {
+            await i.reply({ content: "✅ Server is awake.", flags: 64 });
+            await auditLog("Wake", "Server ping successful.", u);
+          } else {
+            await i.reply({ content: "⚠️ Server unreachable.", flags: 64 });
+            await auditLog("Wake Failed", "Server unreachable.", u, false);
+          }
+        } catch (e) {
+          await i.reply({ content: "⚠️ Wake request failed.", flags: 64 });
+          await auditLog("Wake Error", e.message, u, false);
+        }
+        break;
+      }
+      
+      // -------------------- LOA --------------------
+      case "loa": {
+        const tag = i.options.getString("tag");
+        const start = i.options.getString("start_date");
+        const end = i.options.getString("end_date");
+        const reason = i.options.getString("reason");
+
+        const startDate = new Date(start);
+        const endDate = new Date(end);
+        const diffDays = Math.ceil((endDate - startDate) / (1000 * 60 * 60 * 24));
+
+        await i.deferReply({ flags: 64 });
+        try {
+          const res = await fetch(`${BASE_URL}/internal/loa`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "x-sync-token": SYNC_TOKEN },
+            body: JSON.stringify({ tag, discordId: u.id, username: u.tag, start, end, length: diffDays, reason }),
+          });
+
+          if (res.ok) {
+            const embed = new EmbedBuilder()
+              .setColor("#cb953a")
+              .setTitle("📝 LOA Logged Successfully")
+              .setDescription(
+                `**Tag:** ${tag}\n**User:** ${u.tag}\n**Start:** ${start}\n**End:** ${end}\n**Length:** ${diffDays} days\n**Reason:** ${reason}`
+              )
+              .setFooter({ text: "Sovrani LOA System", iconURL: u.displayAvatarURL() })
+              .setTimestamp();
+            await i.editReply({ embeds: [embed] });
+            await auditLog("LOA Logged", `${u.tag} logged LOA for ${diffDays} days`, u);
+          } else {
+            await i.editReply({ content: "⚠️ LOA submission failed.", flags: 64 });
+            await auditLog("LOA Failed", "Server rejected LOA request.", u, false);
+          }
+        } catch (e) {
+          await i.editReply({ content: "⚠️ Could not reach LOA server.", flags: 64 });
+          await auditLog("LOA Error", e.message, u, false);
+        }
+        break;
+      }
+
+      // -------------------- UPDATE EMAIL --------------------
+      case "updateemail": {
+        try {
+          await i.deferReply({ flags: 64 }); // respond immediately (ephemeral)
+
+          const res = await fetch(`${BASE_URL}/internal/updateemail`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "x-sync-token": SYNC_TOKEN },
+            body: JSON.stringify({ discordId: i.user.id }),
+          });
+
+          if (res.ok) {
+            await i.editReply("✅ Your linked Google groups have been re-synced.");
+            await auditLog("Update Email", "User re-synced their groups.", i.user);
+          } else {
+            const text = await res.text();
+            await i.editReply("⚠️ Re-sync failed: " + text);
+            await auditLog("Update Email Failed", text, i.user, false);
+          }
+        } catch (err) {
+          await i.editReply("⚠️ Command failed: " + err.message);
+          await auditLog("Update Email Error", err.message, i.user, false);
+        }  
+        break;
+      }
+
+      // -------------------- UPDATE USER --------------------
+      case "updateuser": {
+        if (!i.member.permissions.has(PermissionFlagsBits.Administrator)) {
+          await i.reply({ content: "❌ Only admins can use this command.", flags: 64 });
+          await auditLog("Update User Denied", "Non-admin attempted update.", i.user, false);
+          return;
+        }
+
+        const target = i.options.getUser("user");
+        await i.deferReply({ flags: 64 });
+
+        try {
+          const res = await fetch(`${BASE_URL}/internal/updateuser`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "x-sync-token": SYNC_TOKEN },
+            body: JSON.stringify({ discordId: target.id }),
+          });
+
+          if (res.ok) {
+            await i.editReply(`✅ Groups updated for ${target.tag}.`);
+            await auditLog("Update User", `Groups updated for ${target.tag}`, i.user);
+          } else {
+            const text = await res.text();
+            await i.editReply("⚠️ Failed to update user: " + text);
+            await auditLog("Update User Failed", text, i.user, false);
+          }
+        } catch (err) {
+          await i.editReply("⚠️ Command failed: " + err.message);
+          await auditLog("Update User Error", err.message, i.user, false);
+        }
+        break;
+      }
+
+      // -------------------- ANNOUNCE --------------------
+      case "announce": {
+        if (!i.member.permissions.has(PermissionFlagsBits.Administrator)) {
+          await i.reply({ content: "❌ Only admins can use this command.", flags: 64 });
+          await auditLog("Announce Denied", "Non-admin attempted announcement.", u, false);
+          return;
+        }
+
+        const title = i.options.getString("title");
+        const message = i.options.getString("message");
+        const targetChannel = i.options.getChannel("channel");
+        const pingRole = i.options.getRole("pingrole");
+
+        if (!targetChannel || targetChannel.type !== ChannelType.GuildText) {
+          await i.reply({ content: "⚠️ Please select a valid text channel.", flags: 64 });
+          await auditLog("Announce Failed", "Invalid channel selected.", u, false);
+          return;
+        }
+
+        const embed = new EmbedBuilder()
+          .setColor("#cb953a")
+          .setTitle(title)
+          .setDescription(message)
+          .setFooter({ text: `Announced by ${u.tag}`, iconURL: u.displayAvatarURL() })
+          .setTimestamp();
+
+        await targetChannel.send({
+          content: pingRole ? `${pingRole}` : null,
+          embeds: [embed],
+        });
+
         await i.reply({
-          content: "⚠️ Please enter valid dates in `MM/DD/YYYY` format.",
+          content: `📢 Announcement sent to ${targetChannel}.`,
           flags: 64,
         });
-        return;
-      }
 
-      await i.deferReply({ flags: 64 });
-      const response = await fetch(`${BASE_URL}/internal/loa`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-sync-token": SYNC_TOKEN,
-        },
-        body: JSON.stringify({
-          tag,
-          username,
-          start,
-          end,
-          length: "1", // length auto-calculated in server.js
-          reason,
-        }),
-      });
-
-      if (response.ok) {
-        await i.editReply({ content: "✅ LOA logged successfully." });
-        await auditLog("LOA Logged", `**${username}** submitted LOA: ${reason}`, i.user, true);
-      } else {
-        await i.editReply({ content: "⚠️ Failed to log LOA." });
-        await auditLog("LOA Error", `Failed for ${username}`, i.user, false);
+        const logDetails = `**Channel:** ${targetChannel}\n${pingRole ? `**Pinged:** ${pingRole}` : "*No ping role*"}\n**Title:** ${title}\n**Message:** ${message}`;
+        await auditLog("Announcement", logDetails, u);
+        break;
       }
-      return;
     }
-
-    // -------------------- ANNOUNCE --------------------
-    if (n === "announce") {
-      if (!i.member.permissions.has(PermissionFlagsBits.Administrator)) {
-        await i.reply({ content: "❌ Only admins can use this command.", flags: 64 });
-        await auditLog("Announce Denied", "Non-admin attempted announcement.", i.user, false);
-        return;
-      }
-
-      const title = i.options.getString("title");
-      const message = i.options.getString("message");
-      const targetChannel = i.options.getChannel("channel");
-      const pingRole = i.options.getRole("pingrole");
-
-      if (!targetChannel || targetChannel.type !== ChannelType.GuildText) {
-        await i.reply({ content: "⚠️ Please select a valid text channel.", flags: 64 });
-        await auditLog("Announce Failed", "Invalid channel selected.", i.user, false);
-        return;
-      }
-
-      const embed = new EmbedBuilder()
-        .setColor("#cb953a")
-        .setTitle(title)
-        .setDescription(message)
-        .setFooter({ text: `Announced by ${i.user.tag}`, iconURL: i.user.displayAvatarURL() })
-        .setTimestamp();
-
-      await targetChannel.send({
-        content: pingRole ? `${pingRole}` : null,
-        embeds: [embed],
-      });
-
-      await i.reply({ content: `📢 Announcement sent to ${targetChannel}`, flags: 64 });
-
-      const logDetails = [
-        `**Channel:** ${targetChannel}`,
-        pingRole ? `**Pinged:** ${pingRole}` : "*No ping role*",
-        `**Title:** ${title}`,
-        `**Message:** ${message}`,
-      ].join("\n");
-
-      await auditLog("Announcement", logDetails, i.user, true);
-      return;
-    }
-
   } catch (err) {
-    console.error(`❌ Command /${i.commandName} failed:`, err);
-    if (!i.replied) {
+    console.error(`❌ Command /${n} failed:`, err);
+    if (!i.replied)
       await i.reply({ content: "⚠️ Command failed. Check logs.", flags: 64 });
-    }
-    await auditLog("Command Error", err.message, i.user, false);
+    await auditLog("Command Error", err.message, u, false);
   }
-});
-
-// ---------- Status ----------
-client.once("ready", () => {
-  console.log(`🤖 Logged in as ${client.user.tag}`);
-  client.user.setActivity("/help | Sovrani Docs", { type: ActivityType.Watching });
 });
 
 client.login(DISCORD_TOKEN);
