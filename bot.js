@@ -168,7 +168,7 @@ client.once("ready", () => {
 })();
 
 // -------------------- Audit Helper --------------------
-async function audit(text) {
+async function auditLog(text) {
   console.log("[AUDIT]", text);
   try {
     if (!client || !AUDIT_CHANNEL_ID) return;
@@ -221,7 +221,7 @@ client.on("interactionCreate", async (i) => {
           .setTimestamp();
         await dm.send({ embeds: [embed] });
         await i.reply({ content: "✅ Check your DMs for the linking link.", flags: 64 });
-        await audit("Google Link Requested", `DM sent to ${u.tag} (${u.id})`, u);
+        await auditLog("Google Link Requested", `DM sent to ${u.tag} (${u.id})`, u);
         break;
       }
 
@@ -236,7 +236,7 @@ client.on("interactionCreate", async (i) => {
             .setFooter({ text: `Attempted by ${u.tag}`, iconURL: u.displayAvatarURL() })
             .setTimestamp();
           await i.reply({ embeds: [invalid], flags: 64 });
-          await audit("Change Email Failed", "Invalid email format entered.", u, false);
+          await auditLog("Change Email Failed", "Invalid email format entered.", u, false);
           return;
         }
 
@@ -269,7 +269,7 @@ client.on("interactionCreate", async (i) => {
               .setTimestamp();
 
             await i.editReply({ embeds: [embed] });
-            await audit(
+            await auditLog(
               "Change Email",
               `Transferred groups from old email to new: ${newEmail}`,
               u
@@ -282,7 +282,7 @@ client.on("interactionCreate", async (i) => {
               .setFooter({ text: `Attempted by ${u.tag}`, iconURL: u.displayAvatarURL() })
               .setTimestamp();
             await i.editReply({ embeds: [fail] });
-            await audit("Change Email Failed", "Sync server error.", u, false);
+            await auditLog("Change Email Failed", "Sync server error.", u, false);
           }
         } catch (e) {
           const errEmbed = new EmbedBuilder()
@@ -292,7 +292,7 @@ client.on("interactionCreate", async (i) => {
             .setFooter({ text: `Attempted by ${u.tag}`, iconURL: u.displayAvatarURL() })
             .setTimestamp();
           await i.editReply({ embeds: [errEmbed] });
-          await audit("Change Email Error", e.message, u, false);
+          await auditLog("Change Email Error", e.message, u, false);
         }
         break;
       }
@@ -318,14 +318,14 @@ client.on("interactionCreate", async (i) => {
               .setFooter({ text: `Requested by ${u.tag}`, iconURL: u.displayAvatarURL() })
               .setTimestamp();
             await i.editReply({ embeds: [embed] });
-            await audit("Unlink", `Removed ${u.tag} from all linked groups.`, u);
+            await auditLog("Unlink", `Removed ${u.tag} from all linked groups.`, u);
           }
         } catch (e) {
           await i.editReply({
             content: "⚠️ Failed to unlink. Check logs.",
             flags: 64,
           });
-          await audit("Unlink Error", e.message, u, false);
+          await auditLog("Unlink Error", e.message, u, false);
         }
         break;
       }
@@ -336,14 +336,14 @@ client.on("interactionCreate", async (i) => {
           const res = await fetch(`${BASE_URL}/wake`);
           if (res.ok) {
             await i.reply({ content: "✅ Server is awake.", flags: 64 });
-            await audit("Wake", "Server ping successful.", u);
+            await auditLog("Wake", "Server ping successful.", u);
           } else {
             await i.reply({ content: "⚠️ Server unreachable.", flags: 64 });
-            await audit("Wake Failed", "Server unreachable.", u, false);
+            await auditLog("Wake Failed", "Server unreachable.", u, false);
           }
         } catch (e) {
           await i.reply({ content: "⚠️ Wake request failed.", flags: 64 });
-          await audit("Wake Error", e.message, u, false);
+          await auditLog("Wake Error", e.message, u, false);
         }
         break;
       }
@@ -377,14 +377,14 @@ client.on("interactionCreate", async (i) => {
               .setFooter({ text: "Sovrani LOA System", iconURL: u.displayAvatarURL() })
               .setTimestamp();
             await i.editReply({ embeds: [embed] });
-            await audit("LOA Logged", `${u.tag} logged LOA for ${diffDays} days`, u);
+            await auditLog("LOA Logged", `${u.tag} logged LOA for ${diffDays} days`, u);
           } else {
             await i.editReply({ content: "⚠️ LOA submission failed.", flags: 64 });
-            await audit("LOA Failed", "Server rejected LOA request.", u, false);
+            await auditLog("LOA Failed", "Server rejected LOA request.", u, false);
           }
         } catch (e) {
           await i.editReply({ content: "⚠️ Could not reach LOA server.", flags: 64 });
-          await audit("LOA Error", e.message, u, false);
+          await auditLog("LOA Error", e.message, u, false);
         }
         break;
       }
@@ -402,15 +402,15 @@ client.on("interactionCreate", async (i) => {
 
           if (res.ok) {
             await i.editReply("✅ Your linked Google groups have been re-synced.");
-            await audit("Update Email", "User re-synced their groups.", i.user);
+            await auditLog("Update Email", "User re-synced their groups.", i.user);
           } else {
             const text = await res.text();
             await i.editReply("⚠️ Re-sync failed: " + text);
-            await audit("Update Email Failed", text, i.user, false);
+            await auditLog("Update Email Failed", text, i.user, false);
           }
         } catch (err) {
           await i.editReply("⚠️ Command failed: " + err.message);
-          await audit("Update Email Error", err.message, i.user, false);
+          await auditLog("Update Email Error", err.message, i.user, false);
         }  
         break;
       }
@@ -419,7 +419,7 @@ client.on("interactionCreate", async (i) => {
       case "updateuser": {
         if (!i.member.permissions.has(PermissionFlagsBits.Administrator)) {
           await i.reply({ content: "❌ Only admins can use this command.", flags: 64 });
-          await audit("Update User Denied", "Non-admin attempted update.", i.user, false);
+          await auditLog("Update User Denied", "Non-admin attempted update.", i.user, false);
           return;
         }
 
@@ -435,15 +435,15 @@ client.on("interactionCreate", async (i) => {
 
           if (res.ok) {
             await i.editReply(`✅ Groups updated for ${target.tag}.`);
-            await audit("Update User", `Groups updated for ${target.tag}`, i.user);
+            await auditLog("Update User", `Groups updated for ${target.tag}`, i.user);
           } else {
             const text = await res.text();
             await i.editReply("⚠️ Failed to update user: " + text);
-            await audit("Update User Failed", text, i.user, false);
+            await auditLog("Update User Failed", text, i.user, false);
           }
         } catch (err) {
           await i.editReply("⚠️ Command failed: " + err.message);
-          await audit("Update User Error", err.message, i.user, false);
+          await auditLog("Update User Error", err.message, i.user, false);
         }
         break;
       }
@@ -452,7 +452,7 @@ client.on("interactionCreate", async (i) => {
       case "announce": {
         if (!i.member.permissions.has(PermissionFlagsBits.Administrator)) {
           await i.reply({ content: "❌ Only admins can use this command.", flags: 64 });
-          await audit("Announce Denied", "Non-admin attempted announcement.", u, false);
+          await auditLog("Announce Denied", "Non-admin attempted announcement.", u, false);
           return;
         }
 
@@ -463,7 +463,7 @@ client.on("interactionCreate", async (i) => {
 
         if (!targetChannel || targetChannel.type !== ChannelType.GuildText) {
           await i.reply({ content: "⚠️ Please select a valid text channel.", flags: 64 });
-          await audit("Announce Failed", "Invalid channel selected.", u, false);
+          await auditLog("Announce Failed", "Invalid channel selected.", u, false);
           return;
         }
 
@@ -485,7 +485,7 @@ client.on("interactionCreate", async (i) => {
         });
 
         const logDetails = `**Channel:** ${targetChannel}\n${pingRole ? `**Pinged:** ${pingRole}` : "*No ping role*"}\n**Title:** ${title}\n**Message:** ${message}`;
-        await audit("Announcement", logDetails, u);
+        await auditLog("Announcement", logDetails, u);
         break;
       }
     }
@@ -493,7 +493,7 @@ client.on("interactionCreate", async (i) => {
     console.error(`❌ Command /${n} failed:`, err);
     if (!i.replied)
       await i.reply({ content: "⚠️ Command failed. Check logs.", flags: 64 });
-    await audit("Command Error", err.message, u, false);
+    await auditLog("Command Error", err.message, u, false);
   }
 });
 

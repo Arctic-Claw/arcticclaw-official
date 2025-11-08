@@ -66,7 +66,7 @@ function getAdminClient() {
 let client = null;
 
 // ---------- Audit Helper ----------
-async function audit(text) {
+async function auditLog(text) {
   console.log("[AUDIT]", text);
   try {
     if (!client || !AUDIT_CHANNEL_ID) return;
@@ -124,7 +124,7 @@ async function syncGroups(discordId) {
     }
   }
 
-  await audit(
+  await auditLog(
     `[Sync] ${googleEmail} (discordId=${discordId}) added:[${added.join(", ")}] removed:[${removed.join(", ")}]`
   );
   return { added, removed };
@@ -186,7 +186,7 @@ app.get("/auth/google/callback", async (req, res) => {
     // Save mapping
     await saveUser(discordId, googleEmail);
     const { added, removed } = await syncGroups(discordId);
-    await audit(`[Google Link] ${googleEmail} linked to Discord ${discordId}`);
+    await auditLog(`[Google Link] ${googleEmail} linked to Discord ${discordId}`);
 
     res.send(`
       <h2>✅ Sovrani Account Linked</h2>
@@ -212,7 +212,7 @@ app.post("/internal/sync", async (req, res) => {
   if (!discordId) return res.status(400).send("Missing discordId");
 
   const result = await syncGroups(discordId);
-  await audit(`[Sync Triggered] ${discordId} ${reason || ""}`);
+  await auditLog(`[Sync Triggered] ${discordId} ${reason || ""}`);
   res.json({ ok: true, ...result });
 });
 
@@ -231,7 +231,7 @@ app.post("/internal/changeemail", async (req, res) => {
     if (!oldEmail) {
       await saveUser(discordId, newEmail);
       const result = await syncGroups(discordId);
-      await audit(`[Email Change] Linked new email for ${discordId}: ${newEmail}`);
+      await auditLog`[Email Change] Linked new email for ${discordId}: ${newEmail}`);
       return res.json({ ok: true, ...result, migrated: false });
     }
 
@@ -269,7 +269,7 @@ app.post("/internal/changeemail", async (req, res) => {
     }
 
     await saveUser(discordId, newEmail);
-    await audit(`[Email Transfer] ${oldEmail} → ${newEmail} (discordId=${discordId}) transferred groups: [${added.join(", ")}]`);
+    await auditLog(`[Email Transfer] ${oldEmail} → ${newEmail} (discordId=${discordId}) transferred groups: [${added.join(", ")}]`);
 
     res.json({ ok: true, transferred: added, removed });
   } catch (e) {
@@ -301,7 +301,7 @@ app.post("/internal/unlink", async (req, res) => {
   }
 
   await deleteUser(discordId);
-  await audit(`[Unlink] ${email} removed from: [${removed.join(", ")}]`);
+  await auditLog(`[Unlink] ${email} removed from: [${removed.join(", ")}]`);
   res.json({ ok: true, removed });
 });
 
