@@ -168,7 +168,7 @@ client.once("ready", () => {
 })();
 
 // -------------------- Audit Helper --------------------
-async function auditLog(text) {
+async function audit(text) {
   console.log("[AUDIT]", text);
   try {
     if (!client || !AUDIT_CHANNEL_ID) return;
@@ -402,15 +402,15 @@ client.on("interactionCreate", async (i) => {
 
           if (res.ok) {
             await i.editReply("✅ Your linked Google groups have been re-synced.");
-            await auditLog("Update Email", "User re-synced their groups.", i.user);
+            await audit("Update Email", "User re-synced their groups.", i.user);
           } else {
             const text = await res.text();
             await i.editReply("⚠️ Re-sync failed: " + text);
-            await auditLog("Update Email Failed", text, i.user, false);
+            await audit("Update Email Failed", text, i.user, false);
           }
         } catch (err) {
           await i.editReply("⚠️ Command failed: " + err.message);
-          await auditLog("Update Email Error", err.message, i.user, false);
+          await audit("Update Email Error", err.message, i.user, false);
         }  
         break;
       }
@@ -419,7 +419,7 @@ client.on("interactionCreate", async (i) => {
       case "updateuser": {
         if (!i.member.permissions.has(PermissionFlagsBits.Administrator)) {
           await i.reply({ content: "❌ Only admins can use this command.", flags: 64 });
-          await auditLog("Update User Denied", "Non-admin attempted update.", i.user, false);
+          await audit("Update User Denied", "Non-admin attempted update.", i.user, false);
           return;
         }
 
@@ -435,15 +435,15 @@ client.on("interactionCreate", async (i) => {
 
           if (res.ok) {
             await i.editReply(`✅ Groups updated for ${target.tag}.`);
-            await auditLog("Update User", `Groups updated for ${target.tag}`, i.user);
+            await audit("Update User", `Groups updated for ${target.tag}`, i.user);
           } else {
             const text = await res.text();
             await i.editReply("⚠️ Failed to update user: " + text);
-            await auditLog("Update User Failed", text, i.user, false);
+            await audit("Update User Failed", text, i.user, false);
           }
         } catch (err) {
           await i.editReply("⚠️ Command failed: " + err.message);
-          await auditLog("Update User Error", err.message, i.user, false);
+          await audit("Update User Error", err.message, i.user, false);
         }
         break;
       }
