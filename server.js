@@ -323,20 +323,29 @@ app.post("/internal/loa", async (req, res) => {
 
     const sheets = google.sheets({ version: "v4", auth });
 
-    // ✅ We’ll append to the LOA tab dynamically starting at column E
-    const values = [[tag, username, start, end, `${length} days`, reason]];
-    console.log("Appending to LOA sheet:", values);
+    // 🧾 Step 1: Get existing rows in your formatted LOA range (E8:K47)
+    const existing = await sheets.spreadsheets.values.get({
+      spreadsheetId: "1Lc_f7K0mWee04oDWOzLIh7L1c8YMNnnMKMvEdICwMQQ",
+      range: "'LOA'!E8:K47",
+    });
 
-    const response = await sheets.spreadsheets.values.append({
-      spreadsheetId: "1Lc_f7K0mWee04oDWOzLIh7L1c8YMNnnMKMvEdICwMQQ", // ✅ your sheet ID
-      range: "LOA!E8:K", // ✅ starts at row 8, continues downward
+    const rows = existing.data.values || [];
+    const nextRow = 8 + rows.length; // Next available formatted row
+    console.log("📊 Next available LOA row:", nextRow);
+
+    // 🧾 Step 2: Write the new entry directly into that row
+    const values = [[tag, username, start, end, `${length} days`, reason]];
+    console.log("🪶 Writing LOA entry:", values);
+
+    await sheets.spreadsheets.values.update({
+      spreadsheetId: "1Lc_f7K0mWee04oDWOzLIh7L1c8YMNnnMKMvEdICwMQQ",
+      range: `'LOA'!E${nextRow}:K${nextRow}`,
       valueInputOption: "USER_ENTERED",
-      insertDataOption: "INSERT_ROWS",
       requestBody: { values },
     });
 
-    console.log("✅ LOA append complete:", response.statusText);
-    res.json({ ok: true, result: response.data });
+    console.log("✅ LOA logged successfully to row", nextRow);
+    res.json({ ok: true, row: nextRow });
   } catch (err) {
     console.error("❌ LOA append error:", err);
     res.status(500).send("Failed to log LOA.");
