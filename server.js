@@ -1,16 +1,18 @@
-// server.js — Sovrani OAuth, Group Sync & LOA Logger
-require("dotenv").config();
+// server.js — Sovrani Documents OAuth + Group Sync + Email Transfer + Audit
+// Dependencies: express, body-parser, node-fetch@2, googleapis, sqlite3, dotenv, cors
+// Install with: npm i express body-parser node-fetch@2 googleapis sqlite3 dotenv cors
+
 const express = require("express");
 const bodyParser = require("body-parser");
 const cors = require("cors");
-const { google } = require("googleapis");
 const nodeFetch = require("node-fetch");
+const { google } = require("googleapis");
 const { saveUser, getUser, deleteUser } = require("./db");
-const { client } = require("./bot.js");
+require("dotenv").config();
 
 const app = express();
-app.use(bodyParser.json());
 app.use(cors());
+app.use(bodyParser.json());
 
 // ---------- ENV ----------
 const PORT = process.env.PORT || 3000;
@@ -18,15 +20,16 @@ const BASE_URL = process.env.BASE_URL;
 const CLIENT_ID = process.env.GOOGLE_CLIENT_ID;
 const CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET;
 const REDIRECT_URI = `${BASE_URL}/auth/google/callback`;
+
 const SA_EMAIL = process.env.GOOGLE_SA_EMAIL;
 const SA_PRIVATE_KEY = (process.env.GOOGLE_SA_PRIVATE_KEY || "").replace(/\\n/g, "\n");
 const WORKSPACE_ADMIN = process.env.GOOGLE_WORKSPACE_ADMIN;
+const AUDIT_CHANNEL_ID = process.env.AUDIT_CHANNEL_ID;
 const SYNC_TOKEN = process.env.SYNC_TOKEN;
 const GUILD_ID = process.env.GUILD_ID;
-const AUDIT_CHANNEL_ID = process.env.AUDIT_CHANNEL_ID;
 const GOOGLE_SHEET_ID = process.env.GOOGLE_SHEET_ID;
 
-// ---------- Role → Google Group Map ----------
+// ---------- Role → Group Map ----------
 const ROLE_TO_GROUP = {
   "1418711138631290880": "sovcommand@arcticclawofficial.com",
   "1409109530331316254": "sovcommand@arcticclawofficial.com",
@@ -39,12 +42,8 @@ const ROLE_TO_GROUP = {
   "1416498794807427183": "sovsda@arcticclawofficial.com",
   "1434950382278148137": "sovsda@arcticclawofficial.com",
   "1411376908527996948": "sovsda@arcticclawofficial.com",
-  "1409109638963789834": "sovcommand@arcticclawofficial.com",
   "1409109638963789834": "sovoverseer@arcticclawofficial.com",
-  "1409109638963789834": "sovmoderation@arcticclawofficial.com",
-  "1409109638963789834": "sovsda@arcticclawofficial.com",
 };
-
 const MAPPED_GROUPS = new Set(Object.values(ROLE_TO_GROUP));
 
 // ---------- Admin SDK ----------
@@ -56,20 +55,13 @@ function getAdminClient() {
       "https://www.googleapis.com/auth/admin.directory.group.member",
       "https://www.googleapis.com/auth/admin.directory.group.readonly",
     ],
-    subject: WORKSPACE_ADMIN,
+    subject: WORKSPACE_ADMIN, // Must be a Super Admin
   });
   return google.admin({ version: "directory_v1", auth: jwt });
 }
 
-async function isMember(admin, groupEmail, memberEmail) {
-  try {
-    await admin.members.get({ groupKey: groupEmail, memberKey: memberEmail });
-    return true;
-  } catch (err) {
-    if (err.code === 404) return false;
-    throw err;
-  }
-}
+// ---------- Discord Client Link ----------
+let client = null;
 
 // ---------- Audit Helper ----------
 async function auditLog(text) {
@@ -79,15 +71,18 @@ async function auditLog(text) {
     const channel = await client.channels.fetch(AUDIT_CHANNEL_ID);
     if (channel) await channel.send(text);
   } catch (e) {
-    console.error("[AUDIT] send failed:", e?.message || e);
+    console.error("[AUDIT ERROR]", e?.message || e);
   }
 }
 
-// ---------- Core Sync ----------
+// ---------- Group Sync ----------
 async function syncGroups(discordId) {
   const admin = getAdminClient();
   const googleEmail = await getUser(discordId);
-  if (!googleEmail) return { added: [], removed: [], skipped: true };
+  if (!googleEmail) {
+    console.log(`[syncGroups] No Google email stored for ${discordId}.`);
+    return { added: [], removed: [], skipped: true };
+  }
 
   const guild = await client.guilds.fetch(GUILD_ID);
   const member = await guild.members.fetch(discordId);
@@ -99,68 +94,64 @@ async function syncGroups(discordId) {
       .map(([, groupEmail]) => groupEmail)
   );
 
-  const additions = [];
-  const removals = [];
+  const added = [];
+  const removed = [];
 
-  // Add missing memberships
-  for (const groupEmail of desiredGroups) {
-    if (!(await isMember(admin, groupEmail, googleEmail))) {
-      try {
-        await admin.members.insert({
-          groupKey: groupEmail,
-          requestBody: { email: googleEmail, role: "MEMBER" },
-        });
-        additions.push(groupEmail);
-      } catch (e) {
-        if (e.code !== 409) console.error("Insert error", groupEmail, e.message);
-      }
+  // Add missing
+  for (const group of desiredGroups) {
+    try {
+      await admin.members.insert({
+        groupKey: group,
+        requestBody: { email: googleEmail, role: "MEMBER" },
+      });
+      added.push(group);
+    } catch (e) {
+      if (e.code !== 409) console.error("add error", group, e.message);
     }
   }
 
-  // Remove extras
-  for (const groupEmail of MAPPED_GROUPS) {
-    if (!desiredGroups.has(groupEmail)) {
-      const present = await isMember(admin, groupEmail, googleEmail);
-      if (present) {
-        try {
-          await admin.members.delete({ groupKey: groupEmail, memberKey: googleEmail });
-          removals.push(groupEmail);
-        } catch (e) {
-          console.error("Delete error", groupEmail, e.message);
-        }
+  // Remove extra
+  for (const group of MAPPED_GROUPS) {
+    if (!desiredGroups.has(group)) {
+      try {
+        await admin.members.delete({ groupKey: group, memberKey: googleEmail });
+        removed.push(group);
+      } catch (e) {
+        if (e.code !== 404) console.error("remove error", group, e.message);
       }
     }
   }
 
   await auditLog(
-    `[Google Sync] ${googleEmail} added:[${additions}] removed:[${removals}]`
+    `[Sync] ${googleEmail} (discordId=${discordId}) added:[${added.join(", ")}] removed:[${removed.join(", ")}]`
   );
-  return { added: additions, removed: removals };
+  return { added, removed };
 }
 
-// ---------- Routes ----------
-app.get("/", (_req, res) => res.send("✅ Sovrani server & bot online."));
+// ---------- OAuth Routes ----------
+app.get("/", (_req, res) => res.send("✅ Sovrani Sync Server Running."));
 
-// OAuth start
 app.get("/auth/link", (req, res) => {
   const discordId = req.query.discordId;
   if (!discordId) return res.status(400).send("Missing Discord ID");
+
   const scope = "openid email profile";
-  const url =
+  const authURL =
     `https://accounts.google.com/o/oauth2/v2/auth?client_id=${CLIENT_ID}` +
     `&redirect_uri=${encodeURIComponent(REDIRECT_URI)}` +
     `&response_type=code&scope=${encodeURIComponent(scope)}` +
     `&access_type=offline&state=${encodeURIComponent(discordId)}`;
-  res.redirect(url);
+
+  res.redirect(authURL);
 });
 
-// OAuth callback
 app.get("/auth/google/callback", async (req, res) => {
   try {
     const code = req.query.code;
     const discordId = req.query.state;
-    if (!code || !discordId) return res.status(400).send("Missing code or state.");
+    if (!code || !discordId) return res.status(400).send("Missing code or state");
 
+    // Exchange code
     const tokenRes = await nodeFetch("https://oauth2.googleapis.com/token", {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
@@ -172,102 +163,144 @@ app.get("/auth/google/callback", async (req, res) => {
         grant_type: "authorization_code",
       }),
     });
-
     const tokenData = await tokenRes.json();
     const accessToken = tokenData.access_token;
-    if (!accessToken) return res.status(400).send("Failed to get token.");
+    if (!accessToken) return res.status(400).send("Failed to get access token.");
 
-    const userInfoRes = await nodeFetch("https://www.googleapis.com/oauth2/v2/userinfo", {
+    // Get user info
+    const userInfo = await nodeFetch("https://www.googleapis.com/oauth2/v2/userinfo", {
       headers: { Authorization: `Bearer ${accessToken}` },
-    });
-    const userInfo = await userInfoRes.json();
+    }).then((r) => r.json());
+
     const googleEmail = userInfo.email;
-    if (!googleEmail) return res.status(400).send("No email found.");
+    if (!googleEmail) return res.status(400).send("Unable to read Google email.");
 
+    // Prevent duplicate linking
+    const existing = await getUser(discordId);
+    if (existing && existing !== googleEmail) {
+      return res.status(400).send("Discord account already linked to another email.");
+    }
+
+    // Save mapping
     await saveUser(discordId, googleEmail);
-    const result = await syncGroups(discordId);
-    await auditLog(`[Google Link] ${googleEmail} linked for ${discordId}`);
+    const { added, removed } = await syncGroups(discordId);
+    await auditLog(`[Google Link] ${googleEmail} linked to Discord ${discordId}`);
 
-    res.send(`<h2>✅ Linked & synced</h2><p>Email: ${googleEmail}</p>`);
+    res.send(`
+      <h2>✅ Sovrani Account Linked</h2>
+      <p><b>Email:</b> ${googleEmail}</p>
+      <p><b>Added:</b> ${added.join(", ") || "None"}</p>
+      <p><b>Removed:</b> ${removed.join(", ") || "None"}</p>
+      <p>You can close this tab.</p>
+    `);
   } catch (err) {
-    console.error("Callback error:", err);
-    res.status(500).send("Internal error.");
+    console.error("Callback error:", err.message);
+    res.status(500).send("Internal error during OAuth callback.");
   }
 });
 
-// ---------- Internal Sync ----------
+// ---------- Internal Endpoints ----------
+
+// Strict Sync
 app.post("/internal/sync", async (req, res) => {
-  if (req.headers["x-sync-token"] !== SYNC_TOKEN) return res.status(401).send("Unauthorized");
-  const { discordId, newEmail, reason } = req.body || {};
-  if (!discordId) return res.status(400).send("Missing Discord ID");
+  if (req.headers["x-sync-token"] !== SYNC_TOKEN)
+    return res.status(401).send("Unauthorized");
 
-  try {
-    if (newEmail) await saveUser(discordId, newEmail);
-    const result = await syncGroups(discordId);
-    await auditLog(`[Sync Triggered] ${discordId} (${reason || "manual"})`);
-    res.json({ ok: true, ...result });
-  } catch (e) {
-    console.error("/internal/sync error:", e);
-    res.status(500).send("Sync failed.");
-  }
+  const { discordId, reason } = req.body || {};
+  if (!discordId) return res.status(400).send("Missing discordId");
+
+  const result = await syncGroups(discordId);
+  await auditLog(`[Sync Triggered] ${discordId} ${reason || ""}`);
+  res.json({ ok: true, ...result });
 });
 
-// ---------- Internal Unlink ----------
-app.post("/internal/unlink", async (req, res) => {
-  if (req.headers["x-sync-token"] !== SYNC_TOKEN) return res.status(401).send("Unauthorized");
-  const { discordId } = req.body || {};
-  if (!discordId) return res.status(400).send("Missing Discord ID");
-
+// Email Transfer (change email)
+app.post("/internal/changeemail", async (req, res) => {
   try {
-    const admin = getAdminClient();
-    const email = await getUser(discordId);
-    if (!email) return res.json({ ok: true, removed: [], note: "No mapping existed" });
+    if (req.headers["x-sync-token"] !== SYNC_TOKEN)
+      return res.status(401).send("Unauthorized");
 
-    const removed = [];
-    for (const groupEmail of MAPPED_GROUPS) {
-      if (await isMember(admin, groupEmail, email)) {
-        await admin.members.delete({ groupKey: groupEmail, memberKey: email });
-        removed.push(groupEmail);
+    const { discordId, newEmail, reason } = req.body || {};
+    if (!discordId || !newEmail)
+      return res.status(400).send("Missing discordId or newEmail");
+
+    const admin = getAdminClient();
+    const oldEmail = await getUser(discordId);
+    if (!oldEmail) {
+      await saveUser(discordId, newEmail);
+      const result = await syncGroups(discordId);
+      await auditLog(`[Email Change] Linked new email for ${discordId}: ${newEmail}`);
+      return res.json({ ok: true, ...result, migrated: false });
+    }
+
+    const memberGroups = [];
+    for (const g of MAPPED_GROUPS) {
+      try {
+        await admin.members.get({ groupKey: g, memberKey: oldEmail });
+        memberGroups.push(g);
+      } catch (e) {
+        if (e.code !== 404) console.warn(`Old email not in ${g}`);
       }
     }
 
-    await deleteUser(discordId);
-    await auditLog(`[Unlink] ${discordId} (${email}) removed from: ${removed}`);
-    res.json({ ok: true, removed });
-  } catch (e) {
-    console.error("/internal/unlink error:", e);
-    res.status(500).send("Unlink failed.");
-  }
-});
+    const added = [];
+    for (const g of memberGroups) {
+      try {
+        await admin.members.insert({
+          groupKey: g,
+          requestBody: { email: newEmail, role: "MEMBER" },
+        });
+        added.push(g);
+      } catch (e) {
+        if (e.code !== 409) console.error(`Insert ${g} failed:`, e.message);
+      }
+    }
 
-// ---------- Internal Change Email ----------
-app.post("/internal/changeemail", async (req, res) => {
-  if (req.headers["x-sync-token"] !== SYNC_TOKEN) return res.status(401).send("Unauthorized");
-  const { discordId, newEmail } = req.body || {};
-  if (!discordId || !newEmail) return res.status(400).send("Missing fields");
-
-  try {
-    const admin = getAdminClient();
-    const oldEmail = await getUser(discordId);
-
-    if (oldEmail && oldEmail !== newEmail) {
-      // Remove from old email first
-      for (const groupEmail of MAPPED_GROUPS) {
-        if (await isMember(admin, groupEmail, oldEmail)) {
-          await admin.members.delete({ groupKey: groupEmail, memberKey: oldEmail });
-        }
+    const removed = [];
+    for (const g of memberGroups) {
+      try {
+        await admin.members.delete({ groupKey: g, memberKey: oldEmail });
+        removed.push(g);
+      } catch (e) {
+        if (e.code !== 404) console.error(`Delete ${g} failed:`, e.message);
       }
     }
 
     await saveUser(discordId, newEmail);
-    const result = await syncGroups(discordId);
+    await auditLog(`[Email Transfer] ${oldEmail} → ${newEmail} (discordId=${discordId}) transferred groups: [${added.join(", ")}]`);
 
-    await auditLog(`[Email Change] ${discordId}: ${oldEmail || "none"} → ${newEmail}`);
-    res.json({ ok: true, transferred: result.added, removed: result.removed });
+    res.json({ ok: true, transferred: added, removed });
   } catch (e) {
-    console.error("/internal/changeemail error:", e);
-    res.status(500).send("Email change failed.");
+    console.error("/internal/changeemail transfer error:", e);
+    res.status(500).send("Internal error during email change.");
   }
+});
+
+// Unlink
+app.post("/internal/unlink", async (req, res) => {
+  if (req.headers["x-sync-token"] !== SYNC_TOKEN)
+    return res.status(401).send("Unauthorized");
+
+  const { discordId } = req.body || {};
+  if (!discordId) return res.status(400).send("Missing discordId");
+
+  const admin = getAdminClient();
+  const email = await getUser(discordId);
+  if (!email) return res.json({ ok: true, removed: [], note: "No mapping existed" });
+
+  const removed = [];
+  for (const g of MAPPED_GROUPS) {
+    try {
+      await admin.members.delete({ groupKey: g, memberKey: email });
+      removed.push(g);
+    } catch (e) {
+      if (e.code !== 404) console.error("unlink error", g, e.message);
+    }
+  }
+
+  await deleteUser(discordId);
+  await auditLog(`[Unlink] ${email} removed from: [${removed.join(", ")}]`);
+  res.json({ ok: true, removed });
 });
 
 // ---------- Internal LOA ----------
@@ -309,10 +342,16 @@ app.post("/internal/loa", async (req, res) => {
   }
 });
 
-// ---------- Wake ----------
+// Wake
 app.get("/wake", (_req, res) => {
-  res.send("✅ Sovrani backend active.");
+  console.log("[WAKE] Ping received.");
+  res.send("✅ Server awake and bot online.");
 });
 
 // ---------- Start Server ----------
 app.listen(PORT, () => console.log(`🚀 Running on ${BASE_URL}`));
+
+// ---------- Load Bot ----------
+const exported = require("./bot.js");
+client = exported?.client;
+module.exports = { syncGroups };
