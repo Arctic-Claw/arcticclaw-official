@@ -289,7 +289,7 @@ app.post("/internal/loa", async (req, res) => {
     const sheets = google.sheets({ version: "v4", auth });
     await sheets.spreadsheets.values.append({
       spreadsheetId: GOOGLE_SHEET_ID,
-      range: "LOA!E8:K47",
+      range: "LOA!E8:J47",
       valueInputOption: "USER_ENTERED",
       requestBody: { values: [[tag, username, start, end, `${length} days`, reason]] },
     });
