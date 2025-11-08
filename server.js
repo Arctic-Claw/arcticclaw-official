@@ -311,50 +311,51 @@ app.post("/internal/unlink", async (req, res) => {
   res.json({ ok: true, removed });
 });
 
-// ---------- Internal: Update Self ----------
-app.post("/internal/updateself", async (req, res) => {
-  if (req.headers["x-sync-token"] !== SYNC_TOKEN) return res.status(401).send("Unauthorized");
-  const { discordId, roles } = req.body;
+// ---------- Internal Update Email ----------
+app.post("/internal/updateemail", async (req, res) => {
+  if (req.headers["x-sync-token"] !== SYNC_TOKEN)
+    return res.status(401).send("Unauthorized");
 
   try {
-    // Fetch user's email and groups
-    const user = await getLinkedAccount(discordId);
-    if (!user || !user.email) throw new Error("No linked account.");
+    const { discordId, oldEmail, newEmail } = req.body || {};
+    if (!discordId || !oldEmail || !newEmail)
+      return res.status(400).send("Missing fields");
 
-    if (roles.length === 0) {
-      // Remove user from all groups if no roles
-      await removeAllGroups(user.email);
-    } else {
-      await updateUserGroups(user.email, roles);
-    }
+    console.log(`🔄 Updating email for ${discordId} from ${oldEmail} to ${newEmail}`);
+
+    // Step 1: Remove groups from old email
+    await removeUserGroups(oldEmail);
+    console.log(`🧹 Removed old groups from ${oldEmail}`);
+
+    // Step 2: Re-assign groups to new email
+    await assignUserGroups(newEmail);
+    console.log(`✅ Transferred groups to ${newEmail}`);
 
     res.json({ ok: true });
   } catch (err) {
-    console.error("UpdateSelf Error:", err);
-    res.status(500).json({ error: err.message });
+    console.error("UpdateEmail Error:", err);
+    res.status(500).send("Server error during email update");
   }
 });
 
-async function getLinkedAccount(discordId) {
-  return null; // Placeholder until integrated with your real storage
-}
-
 // ---------- Internal: Update Another User ----------
 app.post("/internal/updateuser", async (req, res) => {
-  if (req.headers["x-sync-token"] !== SYNC_TOKEN) return res.status(401).send("Unauthorized");
-  const { discordId } = req.body;
+  if (req.headers["x-sync-token"] !== SYNC_TOKEN)
+    return res.status(401).send("Unauthorized");
+
+  const { discordId } = req.body || {};
+  if (!discordId) return res.status(400).send("Missing Discord ID");
 
   try {
-    const user = await getLinkedAccount(discordId);
-    if (!user || !user.email) throw new Error("No linked account.");
+    const email = await getLinkedAccount(discordId);
 
-    const roles = await getDiscordRoles(discordId);
-    if (roles.length === 0) {
-      await removeAllGroups(user.email);
-    } else {
-      await updateUserGroups(user.email, roles);
+    // ✅ Safe handling for missing email
+    if (!email) {
+      console.warn(`[updateuser] No linked account found for ${discordId}.`);
+      return res.json({ ok: false, error: "No linked account." });
     }
 
+    await updateUserGroups(email); // existing code continues below...
     res.json({ ok: true });
   } catch (err) {
     console.error("UpdateUser Error:", err);
