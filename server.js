@@ -231,7 +231,7 @@ app.post("/internal/changeemail", async (req, res) => {
     if (!oldEmail) {
       await saveUser(discordId, newEmail);
       const result = await syncGroups(discordId);
-      await auditLog`[Email Change] Linked new email for ${discordId}: ${newEmail}`);
+      await auditLog(`[Email Change] Linked new email for ${discordId}: ${newEmail}`);
       return res.json({ ok: true, ...result, migrated: false });
     }
 
