@@ -168,18 +168,14 @@ client.once("ready", () => {
 })();
 
 // -------------------- Audit Helper --------------------
-async function audit(title, details, user, success = true) {
+async function auditLog(text) {
+  console.log("[AUDIT]", text);
   try {
+    if (!client || !AUDIT_CHANNEL_ID) return;
     const channel = await client.channels.fetch(AUDIT_CHANNEL_ID);
-    const embed = new EmbedBuilder()
-      .setColor(success ? "#cb953a" : "#cb953a")
-      .setTitle(`📜 ${title}`)
-      .setDescription(details)
-      .setFooter({ text: user?.tag || "System", iconURL: user?.displayAvatarURL() })
-      .setTimestamp();
-    await channel.send({ embeds: [embed] });
+    if (channel) await channel.send(text);
   } catch (e) {
-    console.error("Audit error:", e);
+    console.error("[AUDIT ERROR]", e?.message || e);
   }
 }
 
@@ -354,42 +350,56 @@ client.on("interactionCreate", async (i) => {
       
       // -------------------- LOA --------------------
       case "loa": {
-        const tag = i.options.getString("tag");
-        const start = i.options.getString("start_date");
-        const end = i.options.getString("end_date");
-        const reason = i.options.getString("reason");
+        await i.deferReply({ flags: 64 });
 
+        const tag = i.options.getString("tag");
+        const start = i.options.getString("startdate");
+        const end = i.options.getString("enddate");
+        const reason = i.options.getString("reason");
+        const username = i.user.username;
+
+        // ✅ Strict date validation (MM/DD/YYYY)
+        const dateRegex = /^(0[1-9]|1[0-2])\/(0[1-9]|[12]\d|3[01])\/\d{4}$/;
+        if (!dateRegex.test(start) || !dateRegex.test(end)) {
+          await i.editReply({
+            content: "⚠️ Invalid date format. Please use **MM/DD/YYYY**.",
+          });
+          await auditLog(`❌ Invalid LOA date input by ${username}`);
+          return;
+        }
+
+        // ✅ Convert to real Date objects for logic
         const startDate = new Date(start);
         const endDate = new Date(end);
         const diffDays = Math.ceil((endDate - startDate) / (1000 * 60 * 60 * 24));
 
-        await i.deferReply({ flags: 64 });
-        try {
-          const res = await fetch(`${BASE_URL}/internal/loa`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json", "x-sync-token": SYNC_TOKEN },
-            body: JSON.stringify({ tag, discordId: u.id, username: u.tag, start, end, length: diffDays, reason }),
+        if (isNaN(diffDays) || diffDays < 0) {
+          await i.editReply({
+            content: "⚠️ End date must be after start date.",
           });
-
-          if (res.ok) {
-            const embed = new EmbedBuilder()
-              .setColor("#cb953a")
-              .setTitle("📝 LOA Logged Successfully")
-              .setDescription(
-                `**Tag:** ${tag}\n**User:** ${u.tag}\n**Start:** ${start}\n**End:** ${end}\n**Length:** ${diffDays} days\n**Reason:** ${reason}`
-              )
-              .setFooter({ text: "Sovrani LOA System", iconURL: u.displayAvatarURL() })
-              .setTimestamp();
-            await i.editReply({ embeds: [embed] });
-            await audit("LOA Logged", `${u.tag} logged LOA for ${diffDays} days`, u);
-          } else {
-            await i.editReply({ content: "⚠️ LOA submission failed.", flags: 64 });
-            await audit("LOA Failed", "Server rejected LOA request.", u, false);
-          }
-        } catch (e) {
-          await i.editReply({ content: "⚠️ Could not reach LOA server.", flags: 64 });
-          await audit("LOA Error", e.message, u, false);
+          await auditLog(`❌ LOA rejected (bad date range) by ${username}`);
+          return;
         }
+
+        // Continue sending to server.js
+        const body = { tag, username, start, end, length: diffDays, reason };
+        const res = await fetch(`${BASE_URL}/internal/loa`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-sync-token": SYNC_TOKEN,
+          },
+          body: JSON.stringify(body),
+        });
+
+        if (!res.ok) {
+          await i.editReply("⚠️ LOA failed to log. Server rejected request.");
+          await auditLog(`❌ LOA logging failed for ${username}.`);
+          return;
+        }
+
+        await i.editReply(`✅ LOA logged successfully for **${diffDays} days**.`);
+        await auditLog(`📄 LOA logged for ${username}: ${start} → ${end}`);
         break;
       }
 
