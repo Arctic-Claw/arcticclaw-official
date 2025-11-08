@@ -185,7 +185,7 @@ client.on("interactionCreate", async (i) => {
             "**/changeemail** – Change your linked Google email\n" +
             "**/unlink** – Unlink your Google account\n" +
             "**/loa** – Submit a Leave of Absence\n" +
-            "**/wake** – Wake the server if it’s asleep\n" +
+            "**/wake** – Wake the server if it’s asleep (admins only)\n" +
             "**/announce** – Send a public announcement (admins only)"
           )
           .setFooter({ text: "Sovrani Documents", iconURL: client.user.displayAvatarURL() })
