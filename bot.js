@@ -44,6 +44,23 @@ client.once("ready", () => {
       description: "Link your Google account via DM",
     },
     {
+      name: "updateemail",
+      description: "Re-sync your Google account and update your group memberships.",
+    },
+    {
+      name: "updateuser",
+      description: "Force-update another user’s Google account groups.",
+      default_member_permissions: PermissionFlagsBits.Administrator,
+      options: [
+        {
+          name: "user",
+          description: "Select the user to update.",
+          type: 6, // USER
+          required: true,
+        },
+      ],
+    },
+    {
       name: "changeemail",
       description: "Change your linked Google email",
       options: [
@@ -370,6 +387,96 @@ client.on("interactionCreate", async (i) => {
         } catch (e) {
           await i.editReply({ content: "⚠️ Could not reach LOA server.", flags: 64 });
           await audit("LOA Error", e.message, u, false);
+        }
+        break;
+      }
+
+      // -------------------- UPDATE EMAIL --------------------
+      case "updateemail": {
+        await i.deferReply({ flags: 64 });
+        try {
+          const res = await fetch(`${BASE_URL}/internal/updateself`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "x-sync-token": SYNC_TOKEN,
+            },
+            body: JSON.stringify({
+              discordId: i.user.id,
+              username: i.user.username,
+              roles: i.member.roles.cache.map(r => r.name),
+            }),
+          });
+
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || "Sync failed.");
+
+          const embed = new EmbedBuilder()
+            .setColor("#cb953a")
+            .setTitle("✅ Update Complete")
+            .setDescription("Your account and groups have been successfully updated.")
+            .setFooter({ text: `Executed by ${i.user.tag}`, iconURL: i.user.displayAvatarURL() })
+            .setTimestamp();
+
+          await i.editReply({ embeds: [embed] });
+        } catch (err) {
+          console.error("Update Email Error:", err);
+          await i.editReply({
+            embeds: [
+              new EmbedBuilder()
+                .setColor("Red")
+                .setTitle("⚠️ Update Failed")
+                .setDescription("There was a problem updating your account. Try again later."),
+            ],
+          });
+        }
+        break;
+      }
+
+      // -------------------- UPDATE USER --------------------
+      case "updateuser": {
+        if (!i.member.permissions.has(PermissionFlagsBits.Administrator)) {
+          return i.reply({ content: "❌ Only admins can run this command.", flags: 64 });
+        }
+
+        const target = i.options.getUser("user");
+        await i.deferReply({ flags: 64 });
+
+        try {
+          const res = await fetch(`${BASE_URL}/internal/updateuser`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "x-sync-token": SYNC_TOKEN,
+            },
+            body: JSON.stringify({
+              discordId: target.id,
+              username: target.username,
+            }),
+          });
+
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || "Update failed.");
+
+          await i.editReply({
+            embeds: [
+              new EmbedBuilder()
+                .setColor("#cb953a")
+                .setTitle("✅ User Update Complete")
+                .setDescription(`Groups for **${target.tag}** have been refreshed.`)
+                .setTimestamp(),
+            ],
+          });
+        } catch (err) {
+          console.error("Update User Error:", err);
+          await i.editReply({
+            embeds: [
+              new EmbedBuilder()
+                .setColor("Red")
+                .setTitle("⚠️ Update Failed")
+                .setDescription("Could not update this user’s groups."),
+            ],
+          });
         }
         break;
       }

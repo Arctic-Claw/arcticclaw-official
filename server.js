@@ -303,6 +303,53 @@ app.post("/internal/unlink", async (req, res) => {
   res.json({ ok: true, removed });
 });
 
+// ---------- Internal: Update Self ----------
+app.post("/internal/updateself", async (req, res) => {
+  if (req.headers["x-sync-token"] !== SYNC_TOKEN) return res.status(401).send("Unauthorized");
+  const { discordId, roles } = req.body;
+
+  try {
+    // Fetch user's email and groups
+    const user = await getLinkedAccount(discordId);
+    if (!user || !user.email) throw new Error("No linked account.");
+
+    if (roles.length === 0) {
+      // Remove user from all groups if no roles
+      await removeAllGroups(user.email);
+    } else {
+      await updateUserGroups(user.email, roles);
+    }
+
+    res.json({ ok: true });
+  } catch (err) {
+    console.error("UpdateSelf Error:", err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ---------- Internal: Update Another User ----------
+app.post("/internal/updateuser", async (req, res) => {
+  if (req.headers["x-sync-token"] !== SYNC_TOKEN) return res.status(401).send("Unauthorized");
+  const { discordId } = req.body;
+
+  try {
+    const user = await getLinkedAccount(discordId);
+    if (!user || !user.email) throw new Error("No linked account.");
+
+    const roles = await getDiscordRoles(discordId);
+    if (roles.length === 0) {
+      await removeAllGroups(user.email);
+    } else {
+      await updateUserGroups(user.email, roles);
+    }
+
+    res.json({ ok: true });
+  } catch (err) {
+    console.error("UpdateUser Error:", err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // ---------- Internal LOA ----------
 app.post("/internal/loa", async (req, res) => {
   if (req.headers["x-sync-token"] !== SYNC_TOKEN)
@@ -323,31 +370,32 @@ app.post("/internal/loa", async (req, res) => {
 
     const sheets = google.sheets({ version: "v4", auth });
 
-    // 🧾 Step 1: Get existing rows in your formatted LOA range (E8:K47)
+    // 1️⃣ Get existing filled rows inside your pre-formatted box range
+    const range = "'LOA'!E8:K47"; // use your formatted section
     const existing = await sheets.spreadsheets.values.get({
       spreadsheetId: "1Lc_f7K0mWee04oDWOzLIh7L1c8YMNnnMKMvEdICwMQQ",
-      range: "'LOA'!E8:K47",
+      range,
     });
 
     const rows = existing.data.values || [];
-    const nextRow = 8 + rows.length; // Next available formatted row
+    const nextRow = 8 + rows.length; // first empty row within the formatted block
     console.log("📊 Next available LOA row:", nextRow);
 
-    // ✅ We’ll append to the LOA tab dynamically starting at column E
+    // 2️⃣ Prepare values for that row
     const values = [[tag, username, start, end, `${length} days`, reason]];
-    console.log("🪶 Writing LOA entry:", values);
 
-    const response = await sheets.spreadsheets.values.append({
-      spreadsheetId: "1Lc_f7K0mWee04oDWOzLIh7L1c8YMNnnMKMvEdICwMQQ", // ✅ your sheet ID
-      range: "'LOA'!E8:K56", // ✅ starts at row 8, continues downward
+    // 3️⃣ Write directly into the existing boxes (preserves all formatting)
+    const response = await sheets.spreadsheets.values.update({
+      spreadsheetId: "1Lc_f7K0mWee04oDWOzLIh7L1c8YMNnnMKMvEdICwMQQ",
+      range: `'LOA'!E${nextRow}:K${nextRow}`,
       valueInputOption: "USER_ENTERED",
       requestBody: { values },
     });
 
-    console.log("✅ LOA append complete:", response.statusText);
+    console.log("✅ LOA logged successfully into pre-made boxes:", response.statusText);
     res.json({ ok: true, result: response.data });
   } catch (err) {
-    console.error("❌ LOA append error:", err);
+    console.error("❌ LOA logging error:", err);
     res.status(500).send("Failed to log LOA.");
   }
 });
