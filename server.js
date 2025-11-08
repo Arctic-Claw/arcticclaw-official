@@ -318,26 +318,27 @@ app.post("/internal/loa", async (req, res) => {
         client_email: SA_EMAIL,
         private_key: SA_PRIVATE_KEY.replace(/\\n/g, "\n"),
       },
-      scopes: ["https://www.googleapis.com/auth/spreadsheets"], // ✅ Required Sheets scope
+      scopes: ["https://www.googleapis.com/auth/spreadsheets"],
     });
 
     const sheets = google.sheets({ version: "v4", auth });
 
+    // ✅ We’ll append to the LOA tab dynamically starting at column E
     const values = [[tag, username, start, end, `${length} days`, reason]];
-    console.log("Appending LOA:", values);
+    console.log("Appending to LOA sheet:", values);
 
     const response = await sheets.spreadsheets.values.append({
-      spreadsheetId: process.env.GOOGLE_SHEET_ID,
-      range: "LOA!E8:K47", // ✅ Use your real tab name here
+      spreadsheetId: "1Lc_f7K0mWee04oDWOzLIh7L1c8YMNnnMKMvEdICwMQQ", // ✅ your sheet ID
+      range: "LOA!E8:K", // ✅ starts at row 8, continues downward
       valueInputOption: "USER_ENTERED",
       insertDataOption: "INSERT_ROWS",
       requestBody: { values },
     });
 
-    console.log("LOA Append Response:", response.statusText);
+    console.log("✅ LOA append complete:", response.statusText);
     res.json({ ok: true, result: response.data });
   } catch (err) {
-    console.error("LOA append error:", err);
+    console.error("❌ LOA append error:", err);
     res.status(500).send("Failed to log LOA.");
   }
 });
