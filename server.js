@@ -367,46 +367,40 @@ app.post("/internal/loa", async (req, res) => {
       },
       scopes: ["https://www.googleapis.com/auth/spreadsheets"],
     });
-
     const sheets = google.sheets({ version: "v4", auth });
 
-    // 1️⃣ Get existing filled rows inside your pre-formatted box range
-    const range = "'LOA'!E8:K56"; // use your formatted section
-    const existing = await sheets.spreadsheets.values.get({
+    // read formatted area
+    const read = await sheets.spreadsheets.values.get({
       spreadsheetId: "1Lc_f7K0mWee04oDWOzLIh7L1c8YMNnnMKMvEdICwMQQ",
-      range,
+      range: "LOA!E8:K56",
     });
 
-    const rows = existing.data.values || [];
-
-    // Find first truly empty row (a row where every cell is blank)
-    let nextRow = 8; // start of LOA section
-    for (let i = 0; i < rows.length; i++) {
+    const rows = read.data.values || [];
+    // find first empty row within template
+    let targetRow = 8;
+    for (let i = 0; i < 40; i++) {
       const row = rows[i];
-      if (!row || row.every(cell => !cell.trim())) {
-        nextRow = 8 + i;
+      if (!row || row.every(c => !c.trim())) {
+        targetRow = 8 + i;
         break;
       }
-      // If none found, append after the last filled
-      nextRow = 8 + rows.length;
+      targetRow = 8 + rows.length;
     }
-    console.log("📊 Next available LOA row:", nextRow);
 
-    // 2️⃣ Prepare values for that row
     const values = [[tag, username, start, end, `${length} days`, reason]];
+    console.log("🪶 Writing LOA entry to row:", targetRow);
 
-    // 3️⃣ Write directly into the existing boxes (preserves all formatting)
-    const response = await sheets.spreadsheets.values.update({
+    // update instead of append to preserve formatting
+    await sheets.spreadsheets.values.update({
       spreadsheetId: "1Lc_f7K0mWee04oDWOzLIh7L1c8YMNnnMKMvEdICwMQQ",
-      range: `'LOA'!E${nextRow}:K${nextRow}`,
+      range: `LOA!E${targetRow}:J${targetRow}`,
       valueInputOption: "USER_ENTERED",
       requestBody: { values },
     });
 
-    console.log("✅ LOA logged successfully into pre-made boxes:", response.statusText);
-    res.json({ ok: true, result: response.data });
+    res.json({ ok: true, row: targetRow });
   } catch (err) {
-    console.error("❌ LOA logging error:", err);
+    console.error("❌ LOA write error:", err);
     res.status(500).send("Failed to log LOA.");
   }
 });
