@@ -371,14 +371,25 @@ app.post("/internal/loa", async (req, res) => {
     const sheets = google.sheets({ version: "v4", auth });
 
     // 1️⃣ Get existing filled rows inside your pre-formatted box range
-    const range = "'LOA'!E8:K47"; // use your formatted section
+    const range = "'LOA'!E8:K56"; // use your formatted section
     const existing = await sheets.spreadsheets.values.get({
       spreadsheetId: "1Lc_f7K0mWee04oDWOzLIh7L1c8YMNnnMKMvEdICwMQQ",
       range,
     });
 
     const rows = existing.data.values || [];
-    const nextRow = 8 + rows.length; // first empty row within the formatted block
+
+    // Find first truly empty row (a row where every cell is blank)
+    let nextRow = 8; // start of LOA section
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i];
+      if (!row || row.every(cell => !cell.trim())) {
+        nextRow = 8 + i;
+        break;
+      }
+      // If none found, append after the last filled
+      nextRow = 8 + rows.length;
+    }
     console.log("📊 Next available LOA row:", nextRow);
 
     // 2️⃣ Prepare values for that row
