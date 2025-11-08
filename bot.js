@@ -200,8 +200,10 @@ client.on("interactionCreate", async (i) => {
           .setDescription(
             "**/googlelink** – Link your Google account via DM\n" +
             "**/changeemail** – Change your linked Google email\n" +
+            "**/updateemail** – Re-sync your account and update your Google Groups\n" +
             "**/unlink** – Unlink your Google account\n" +
             "**/loa** – Submit a Leave of Absence\n" +
+            "**/updateuser** – Refresh a user's groups and remove outdated ones (admins only\n" +
             "**/wake** – Wake the server if it’s asleep (admins only)\n" +
             "**/announce** – Send a public announcement (admins only)"
           )
