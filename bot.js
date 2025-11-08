@@ -94,6 +94,51 @@ client.once("ready", () => {
         },
       ],
     },
+    {
+      name: "loa",
+      description: "Submit a Leave of Absence (LOA)",
+      options: [
+        {
+          name: "tag",
+          description: "Your Sovrani tag or division",
+          type: 3,
+          required: true,
+          choices: [
+            { name: "Recruit (REC)", value: "REC" },
+            { name: "Enlisted 1 (ENL1)", value: "ENL1" },
+            { name: "Enlisted 2 (ENL2)", value: "ENL2" },
+            { name: "Enlisted 3 (ENL3)", value: "ENL3" },
+            { name: "Corporal (CORP)", value: "CORP" },
+            { name: "Specialist (SPL)", value: "SPL" },
+            { name: "Sergeant (SGT)", value: "SGT" },
+            { name: "Staff Sergeant (STAFF SGT)", value: "STAFF SGT" },
+            { name: "Deputy Commander (DCMDR)", value: "DCMDR" },
+            { name: "Commander (CMDR)", value: "CMDR" },
+            { name: "Lieutenant (LT)", value: "LT" },
+            { name: "Captain (CAPT)", value: "CAPT" },
+            { name: "Leadership (SOV)", value: "SOV" },
+          ],
+        },
+        {
+          name: "start_date",
+          description: "Start date (MM-DD-YYYY)",
+          type: 3,
+          required: true,
+        },
+        {
+          name: "end_date",
+          description: "End date (MM-DD-YYYY)",
+          type: 3,
+          required: true,
+        },
+        {
+          name: "reason",
+          description: "Reason for your LOA",
+          type: 3,
+          required: true,
+        },
+      ],
+    },
   ];
 
   try {
@@ -139,6 +184,7 @@ client.on("interactionCreate", async (i) => {
             "**/googlelink** – Link your Google account via DM\n" +
             "**/changeemail** – Change your linked Google email\n" +
             "**/unlink** – Unlink your Google account\n" +
+            "**/loa** – Submit a Leave of Absence\n" +
             "**/wake** – Wake the server if it’s asleep\n" +
             "**/announce** – Send a public announcement (admins only)"
           )
@@ -283,6 +329,47 @@ client.on("interactionCreate", async (i) => {
         } catch (e) {
           await i.reply({ content: "⚠️ Wake request failed.", flags: 64 });
           await audit("Wake Error", e.message, u, false);
+        }
+        break;
+      }
+      
+      // -------------------- LOA --------------------
+      case "loa": {
+        const tag = i.options.getString("tag");
+        const start = i.options.getString("start_date");
+        const end = i.options.getString("end_date");
+        const reason = i.options.getString("reason");
+
+        const startDate = new Date(start);
+        const endDate = new Date(end);
+        const diffDays = Math.ceil((endDate - startDate) / (1000 * 60 * 60 * 24));
+
+        await i.deferReply({ flags: 64 });
+        try {
+          const res = await fetch(`${BASE_URL}/internal/loa`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "x-sync-token": SYNC_TOKEN },
+            body: JSON.stringify({ tag, discordId: u.id, username: u.tag, start, end, length: diffDays, reason }),
+          });
+
+          if (res.ok) {
+            const embed = new EmbedBuilder()
+              .setColor("#cb953a")
+              .setTitle("📝 LOA Logged Successfully")
+              .setDescription(
+                `**Tag:** ${tag}\n**User:** ${u.tag}\n**Start:** ${start}\n**End:** ${end}\n**Length:** ${diffDays} days\n**Reason:** ${reason}`
+              )
+              .setFooter({ text: "Sovrani LOA System", iconURL: u.displayAvatarURL() })
+              .setTimestamp();
+            await i.editReply({ embeds: [embed] });
+            await audit("LOA Logged", `${u.tag} logged LOA for ${diffDays} days`, u);
+          } else {
+            await i.editReply({ content: "⚠️ LOA submission failed.", flags: 64 });
+            await audit("LOA Failed", "Server rejected LOA request.", u, false);
+          }
+        } catch (e) {
+          await i.editReply({ content: "⚠️ Could not reach LOA server.", flags: 64 });
+          await audit("LOA Error", e.message, u, false);
         }
         break;
       }
