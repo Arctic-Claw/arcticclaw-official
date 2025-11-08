@@ -272,7 +272,9 @@ app.post("/internal/changeemail", async (req, res) => {
 
 // ---------- Internal LOA ----------
 app.post("/internal/loa", async (req, res) => {
-  if (req.headers["x-sync-token"] !== SYNC_TOKEN) return res.status(401).send("Unauthorized");
+  if (req.headers["x-sync-token"] !== SYNC_TOKEN)
+    return res.status(401).send("Unauthorized");
+
   const { tag, username, start, end, length, reason } = req.body || {};
   if (!tag || !username || !start || !end || !reason)
     return res.status(400).send("Missing LOA fields");
@@ -281,24 +283,29 @@ app.post("/internal/loa", async (req, res) => {
     const auth = new google.auth.GoogleAuth({
       credentials: {
         client_email: SA_EMAIL,
-        private_key: SA_PRIVATE_KEY,
+        private_key: SA_PRIVATE_KEY.replace(/\\n/g, "\n"),
       },
-      scopes: ["https://www.googleapis.com/auth/spreadsheets"],
+      scopes: ["https://www.googleapis.com/auth/spreadsheets"], // ✅ Required Sheets scope
     });
 
     const sheets = google.sheets({ version: "v4", auth });
-    await sheets.spreadsheets.values.append({
-      spreadsheetId: GOOGLE_SHEET_ID,
-      range: "LOA!E8:J47",
+
+    const values = [[tag, username, start, end, `${length} days`, reason]];
+    console.log("Appending LOA:", values);
+
+    const response = await sheets.spreadsheets.values.append({
+      spreadsheetId: process.env.GOOGLE_SHEET_ID,
+      range: "LOA!E8:K47", // ✅ Use your real tab name here
       valueInputOption: "USER_ENTERED",
-      requestBody: { values: [[tag, username, start, end, `${length} days`, reason]] },
+      insertDataOption: "INSERT_ROWS",
+      requestBody: { values },
     });
 
-    await auditLog(`[LOA] ${username} (${tag}) logged LOA: ${start} → ${end} (${length} days)`);
-    res.json({ ok: true });
-  } catch (e) {
-    console.error("LOA append error:", e);
-    res.status(500).send("Failed to log LOA");
+    console.log("LOA Append Response:", response.statusText);
+    res.json({ ok: true, result: response.data });
+  } catch (err) {
+    console.error("LOA append error:", err);
+    res.status(500).send("Failed to log LOA.");
   }
 });
 

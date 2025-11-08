@@ -121,13 +121,13 @@ client.once("ready", () => {
         },
         {
           name: "start_date",
-          description: "Start date (MM-DD-YYYY)",
+          description: "Start date (MM/DD/YYYY)",
           type: 3,
           required: true,
         },
         {
           name: "end_date",
-          description: "End date (MM-DD-YYYY)",
+          description: "End date (MM/DD/YYYY)",
           type: 3,
           required: true,
         },
