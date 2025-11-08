@@ -327,6 +327,10 @@ app.post("/internal/updateself", async (req, res) => {
   }
 });
 
+async function getLinkedAccount(discordId) {
+  return null; // Placeholder until integrated with your real storage
+}
+
 // ---------- Internal: Update Another User ----------
 app.post("/internal/updateuser", async (req, res) => {
   if (req.headers["x-sync-token"] !== SYNC_TOKEN) return res.status(401).send("Unauthorized");
