@@ -380,58 +380,6 @@ client.on("interactionCreate", async (i) => {
         break;
       }
 
-      // -------------------- TEMP ACCOUNT STORAGE --------------------
-      // (Replace this later with your real DB)
-      const linkedAccounts = new Map(); // discordId -> email
-      function getLinkedAccount(id) {
-        return linkedAccounts.get(id);
-      }
-      function linkAccount(id, email) {
-        linkedAccounts.set(id, email);
-      }
-
-      // -------------------- UPDATE USER --------------------
-      case "updateuser": {
-        if (!i.member.permissions.has(PermissionFlagsBits.Administrator)) {
-          await i.reply({ content: "❌ Only admins can use this command.", flags: 64 });
-          await auditLog("Update User Denied", "Non-admin attempted update.", i.user, false);
-          return;
-        }
-
-        const target = i.options.getUser("user");
-        await i.deferReply({ flags: 64 });
-
-        try {
-          // Check locally if user is linked
-          const email = getLinkedAccount(target.id);
-          if (!email) {
-            await i.editReply(`⚠️ ${target.tag} is not linked to any Google account.`);
-            await auditLog("Update User Skipped", `${target.tag} has no linked account.`, i.user, false);
-            return;
-          }
-
-          // Proceed with sync request
-          const res = await fetch(`${BASE_URL}/internal/updateuser`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json", "x-sync-token": SYNC_TOKEN },
-            body: JSON.stringify({ discordId: target.id }),
-          });
-
-          if (res.ok) {
-            await i.editReply(`✅ Groups updated for ${target.tag}.`);
-            await auditLog("Update User", `Groups updated for ${target.tag} (${email})`, i.user);
-          } else {
-            const text = await res.text();
-            await i.editReply("⚠️ Failed to update user: " + text);
-            await auditLog("Update User Failed", text, i.user, false);
-          }
-        } catch (err) {
-          await i.editReply("⚠️ Command failed: " + err.message);
-          await auditLog("Update User Error", err.message, i.user, false);
-        }
-        break;
-      }
-
       // -------------------- ANNOUNCE --------------------
       case "announce": {
         if (!i.member.permissions.has(PermissionFlagsBits.Administrator)) {

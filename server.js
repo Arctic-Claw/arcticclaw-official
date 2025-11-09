@@ -130,126 +130,6 @@ async function syncGroups(discordId) {
   return { added, removed };
 }
 
-// ---------- Group Sync ----------
-async function syncGroups(discordId) {
-  // ... your existing group syncing logic ...
-}
-
-// ---------- Role → Tag Map ----------
-const ROLE_TO_TAG = {
-  "1409106850170933248": "REC",
-  "1409106931137646634": "ENL1",
-  "1409107301830365194": "ENL2",
-  "1409107351872733346": "ENL3",
-  "1414212708940779550": "CORP",
-  "1414212864998379670": "SPL",
-  "1414212976554016880": "SGT",
-  "1414213017809326100": "STAFF SGT",
-  "1418711138631290880": "DCMDR",
-  "1409109530331316254": "CMDR",
-  "1409109293130715227": "LT",
-  "1409109445530878013": "CAPT",
-  "1409109638963789834": "SOV",
-};
-
-// ---------- Get User Tag ----------
-async function getUserTag(discordId) {
-  try {
-    const guild = await client.guilds.fetch(GUILD_ID);
-    const member = await guild.members.fetch(discordId);
-    const tagRole = member.roles.cache.find((r) => ROLE_TO_TAG[r.id]);
-    return ROLE_TO_TAG[tagRole?.id] || "N/A";
-  } catch {
-    return "N/A";
-  }
-}
-
-// ---------- Google Sheets Helper ----------
-async function updateLinkedSheet(discordId, username, tag, email) {
-  try {
-    const auth = new google.auth.GoogleAuth({
-      credentials: {
-        client_email: SA_EMAIL,
-        private_key: SA_PRIVATE_KEY,
-      },
-      scopes: ["https://www.googleapis.com/auth/spreadsheets"],
-    });
-    const sheets = google.sheets({ version: "v4", auth });
-
-    const range = "LinkedUsers!E8:H50";
-    const sheetData = await sheets.spreadsheets.values.get({
-      spreadsheetId: GOOGLE_SHEET_ID,
-      range,
-    });
-
-    const rows = sheetData.data.values || [];
-    const existingRow = rows.findIndex((r) => r[2] === discordId);
-    const newData = [tag, username, discordId, email];
-
-    if (existingRow >= 0) {
-      const rowNumber = existingRow + 8;
-      await sheets.spreadsheets.values.update({
-        spreadsheetId: GOOGLE_SHEET_ID,
-        range: `LinkedUsers!E${rowNumber}:H${rowNumber}`,
-        valueInputOption: "USER_ENTERED",
-        requestBody: { values: [newData] },
-      });
-      console.log(`✅ Updated sheet row ${rowNumber} for ${username}`);
-    } else {
-      await sheets.spreadsheets.values.append({
-        spreadsheetId: GOOGLE_SHEET_ID,
-        range: "LinkedUsers!E8:H50",
-        valueInputOption: "USER_ENTERED",
-        insertDataOption: "INSERT_ROWS",
-        requestBody: { values: [newData] },
-      });
-      console.log(`✅ Added ${username} to sheet`);
-    }
-  } catch (err) {
-    console.error("❌ Failed to update linked sheet:", err.message);
-  }
-}
-
-async function removeFromLinkedSheet(discordId) {
-  const sheets = google.sheets({
-    version: "v4",
-    auth: getAdminClient(), // same service account used before
-  });
-
-  const range = `'Emails + Discord ID'!E8:H50`;
-
-  try {
-    // Fetch all rows
-    const res = await sheets.spreadsheets.values.get({
-      spreadsheetId: GOOGLE_SHEET_ID,
-      range,
-    });
-
-    const rows = res.data.values || [];
-    const rowIndex = rows.findIndex((r) => r[2] === discordId); // G column (index 2 in E–H range)
-
-    if (rowIndex === -1) {
-      console.log(`⚠️ No sheet row found for Discord ID ${discordId}.`);
-      return false;
-    }
-
-    // Compute absolute row position (offset from E8)
-    const actualRow = 8 + rowIndex;
-
-    // Clear the matching row
-    await sheets.spreadsheets.values.clear({
-      spreadsheetId: GOOGLE_SHEET_ID,
-      range: `'Emails + Discord ID'!E${actualRow}:H${actualRow}`,
-    });
-
-    console.log(`🗑️ Removed row for Discord ID ${discordId} from sheet.`);
-    return true;
-  } catch (err) {
-    console.error("❌ Failed to remove from sheet:", err.message);
-    return false;
-  }
-}
-
 // ---------- OAuth Routes ----------
 app.get("/", (_req, res) => res.send("✅ Sovrani Sync Server Running."));
 
@@ -308,13 +188,6 @@ app.get("/auth/google/callback", async (req, res) => {
     const { added, removed } = await syncGroups(discordId);
     await auditLog(`[Google Link] ${googleEmail} linked to Discord ${discordId}`);
 
-    // ✅ Add user to Google Sheet
-    const tag = await getUserTag(discordId);
-    const guild = await client.guilds.fetch(GUILD_ID);
-    const member = await guild.members.fetch(discordId);
-    const username = member.user.tag;
-    await updateLinkedSheet(discordId, username, tag, googleEmail);
-
     res.send(`
       <h2>✅ Sovrani Account Linked</h2>
       <p><b>Email:</b> ${googleEmail}</p>
@@ -355,112 +228,22 @@ app.get("/auth/link", async (req, res) => {
   `);
 });
 
-// -------------------- TEST LINK (Manual Simulation) --------------------
-// Temporary route to manually link your account for testing
-app.get("/test/link", async (req, res) => {
-  const discordId = req.query.discordId;
-  const email = req.query.email;
+// ---------- Internal Endpoints ----------
 
-  if (!discordId || !email) {
-    return res.status(400).send("Missing discordId or email query parameter");
-  }
+// Strict Sync
+app.post("/internal/sync", async (req, res) => {
+  if (req.headers["x-sync-token"] !== SYNC_TOKEN)
+    return res.status(401).send("Unauthorized");
 
-  try {
-    linkAccount(discordId, email);
-    console.log(`✅ Test linked ${discordId} → ${email}`);
-    res.send(`<h2>✅ Linked ${discordId} to ${email}</h2>`);
-  } catch (err) {
-    console.error("TestLink Error:", err);
-    res.status(500).send("Failed to link test account");
-  }
+  const { discordId, reason } = req.body || {};
+  if (!discordId) return res.status(400).send("Missing discordId");
+
+  const result = await syncGroups(discordId);
+  await auditLog(`[Sync Triggered] ${discordId} ${reason || ""}`);
+  res.json({ ok: true, ...result });
 });
 
-// -------------------- PERSISTENT LINKED ACCOUNT STORE --------------------
-const fs = require("fs");
-const path = require("path");
-
-const LINKED_FILE = path.join(__dirname, "linkedAccounts.json");
-
-let linkedAccounts = new Map();
-try {
-  if (fs.existsSync(LINKED_FILE)) {
-    const data = JSON.parse(fs.readFileSync(LINKED_FILE, "utf8"));
-    linkedAccounts = new Map(Object.entries(data));
-    console.log(`✅ Loaded ${linkedAccounts.size} linked accounts from disk`);
-  }
-} catch (err) {
-  console.error("⚠️ Failed to load linkedAccounts.json:", err);
-}
-
-function getLinkedAccount(id) {
-  return linkedAccounts.get(id);
-}
-
-function linkAccount(id, email) {
-  linkedAccounts.set(id, email);
-  saveLinkedAccounts();
-}
-
-function unlinkAccount(id) {
-  linkedAccounts.delete(id);
-  saveLinkedAccounts();
-}
-
-function saveLinkedAccounts() {
-  const obj = Object.fromEntries(linkedAccounts);
-  fs.writeFileSync(LINKED_FILE, JSON.stringify(obj, null, 2));
-  console.log("💾 linkedAccounts.json updated");
-}
-
-// -------------------- GOOGLE GROUP UPDATER --------------------
-async function updateGoogleGroups(discordId) {
-  try {
-    const email = getLinkedAccount(discordId);
-    if (!email) {
-      console.warn(`[updateGoogleGroups] No linked account for ${discordId}`);
-      return { ok: false, error: "No linked account." };
-    }
-
-    const guild = client.guilds.cache.get(GUILD_ID);
-    if (!guild) throw new Error("Guild not found.");
-
-    const member = await guild.members.fetch(discordId).catch(() => null);
-    if (!member) throw new Error(`Member ${discordId} not found in guild.`);
-
-    // Current roles on Discord
-    const currentRoleIds = member.roles.cache.map(r => r.id);
-
-    const added = [];
-    const removed = [];
-
-    for (const [roleId, groupEmail] of Object.entries(ROLE_GROUP_MAP)) {
-      if (currentRoleIds.includes(roleId)) {
-        added.push(groupEmail);
-      } else {
-        removed.push(groupEmail);
-      }
-    }
-
-    // Simulate group updates
-    console.log(`🔁 Syncing ${email}`);
-    console.log("✅ Adding to:", added);
-    console.log("❌ Removing from:", removed);
-
-    await auditLog(
-      "Update User Groups",
-      `**Email:** ${email}\n**Added:** ${added.join(", ") || "None"}\n**Removed:** ${removed.join(", ") || "None"}`,
-      null,
-      true
-    );
-
-    return { ok: true };
-  } catch (err) {
-    console.error("updateGoogleGroups Error:", err);
-    return { ok: false, error: err.message };
-  }
-}
-
-// -------------------- OAuth Success (after Google login) --------------------
+// Email Transfer (change email)
 app.post("/internal/googlelink", async (req, res) => {
   if (req.headers["x-sync-token"] !== SYNC_TOKEN)
     return res.status(401).send("Unauthorized");
@@ -494,15 +277,6 @@ app.post("/internal/changeemail", async (req, res) => {
       await saveUser(discordId, newEmail);
       const result = await syncGroups(discordId);
       await auditLog(`[Email Change] Linked new email for ${discordId}: ${newEmail}`);
-
-      // ✅ ADD THESE LINES HERE
-      const tag = await getUserTag(discordId);
-      const guild = await client.guilds.fetch(GUILD_ID);
-      const member = await guild.members.fetch(discordId);
-      const username = member.user.tag;
-      await updateLinkedSheet(discordId, username, tag, newEmail);
-      // ✅ END ADD
-
       return res.json({ ok: true, ...result, migrated: false });
     }
 
@@ -542,14 +316,6 @@ app.post("/internal/changeemail", async (req, res) => {
     await saveUser(discordId, newEmail);
     await auditLog(`[Email Transfer] ${oldEmail} → ${newEmail} (discordId=${discordId}) transferred groups: [${added.join(", ")}]`);
 
-    // ✅ ADD THESE LINES HERE TOO (handles both cases)
-    const tag = await getUserTag(discordId);
-    const guild = await client.guilds.fetch(GUILD_ID);
-    const member = await guild.members.fetch(discordId);
-    const username = member.user.tag;
-    await updateLinkedSheet(discordId, username, tag, newEmail);
-    // ✅ END ADD
-
     res.json({ ok: true, transferred: added, removed });
   } catch (e) {
     console.error("/internal/changeemail transfer error:", e);
@@ -559,48 +325,29 @@ app.post("/internal/changeemail", async (req, res) => {
 
 // Unlink
 app.post("/internal/unlink", async (req, res) => {
-  try {
-    if (req.headers["x-sync-token"] !== SYNC_TOKEN)
-      return res.status(401).send("Unauthorized");
+  if (req.headers["x-sync-token"] !== SYNC_TOKEN)
+    return res.status(401).send("Unauthorized");
 
-    const { discordId } = req.body || {};
-    if (!discordId) return res.status(400).send("Missing discordId");
+  const { discordId } = req.body || {};
+  if (!discordId) return res.status(400).send("Missing discordId");
 
-    const admin = getAdminClient();
-    const email = await getUser(discordId);
-    if (!email)
-      return res.json({ ok: true, removed: [], note: "No mapping existed" });
+  const admin = getAdminClient();
+  const email = await getUser(discordId);
+  if (!email) return res.json({ ok: true, removed: [], note: "No mapping existed" });
 
-    const removed = [];
-    for (const g of MAPPED_GROUPS) {
-      try {
-        await admin.members.delete({ groupKey: g, memberKey: email });
-        removed.push(g);
-      } catch (e) {
-        if (e.code !== 404) console.error("unlink error", g, e.message);
-      }
+  const removed = [];
+  for (const g of MAPPED_GROUPS) {
+    try {
+      await admin.members.delete({ groupKey: g, memberKey: email });
+      removed.push(g);
+    } catch (e) {
+      if (e.code !== 404) console.error("unlink error", g, e.message);
     }
-
-    await deleteUser(discordId);
-
-    // ✅ Remove from Google Sheet
-    const removedFromSheet = await removeFromLinkedSheet(discordId);
-
-    await auditLog(
-      `[Unlink] ${email} removed from: [${removed.join(", ")}] ${
-        removedFromSheet ? "and deleted from sheet." : "(no sheet entry found)"
-      }`
-    );
-
-    res.json({
-      ok: true,
-      removed,
-      sheet: removedFromSheet ? "removed" : "not found",
-    });
-  } catch (e) {
-    console.error("Unlink error:", e);
-    res.status(500).send("Internal unlink error.");
   }
+
+  await deleteUser(discordId);
+  await auditLog(`[Unlink] ${email} removed from: [${removed.join(", ")}]`);
+  res.json({ ok: true, removed });
 });
 
 // ---------- Internal LOA ----------
@@ -655,38 +402,6 @@ app.post("/internal/loa", async (req, res) => {
   } catch (err) {
     console.error("❌ LOA write error:", err);
     res.status(500).send("Failed to log LOA.");
-  }
-});
-
-// -------------------- INTERNAL UPDATEUSER --------------------
-app.post("/internal/updateuser", async (req, res) => {
-  if (req.headers["x-sync-token"] !== SYNC_TOKEN)
-    return res.status(401).send("Unauthorized");
-
-  const { discordId } = req.body;
-  if (!discordId) return res.status(400).send("Missing Discord ID");
-
-  try {
-    // Check if this user is linked
-    const googleEmail = await getUser(discordId);
-    if (!googleEmail) {
-      console.log(`[updateuser] No linked account for ${discordId}`);
-      await auditLog(`❌ [Update User Skipped] No linked account for <@${discordId}>`);
-      return res.status(404).json({ ok: false, error: "No linked account." });
-    }
-
-    // Run your existing syncGroups logic
-    const { added, removed } = await syncGroups(discordId);
-    console.log(`[updateuser] Synced ${googleEmail}: added [${added}], removed [${removed}]`);
-    await auditLog(
-      `✅ [Update User] ${googleEmail} synced for Discord ${discordId}\nAdded: ${added.join(", ") || "None"}\nRemoved: ${removed.join(", ") || "None"}`
-    );
-
-    res.json({ ok: true, added, removed });
-  } catch (err) {
-    console.error("UpdateUser Error:", err);
-    await auditLog(`[Update User Error] ${err.message}`);
-    res.status(500).send("Failed to update user");
   }
 });
 
