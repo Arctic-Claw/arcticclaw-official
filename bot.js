@@ -139,19 +139,6 @@ client.once("ready", () => {
         },
       ],
     },
-    {
-      name: "updateuser",
-      description: "Force update a user’s linked roles (Admins only)",
-      default_member_permissions: "8",
-      options: [
-        {
-          name: "user",
-          description: "Select a user to update",
-          type: 6,
-          required: true,
-        },
-      ],
-    },
   ];
 
   try {
@@ -199,8 +186,7 @@ client.on("interactionCreate", async (i) => {
             "**/unlink** – Unlink your Google account\n" +
             "**/loa** – Submit a Leave of Absence\n" +
             "**/wake** – Wake the server if it’s asleep (admins only)\n" +
-            "**/announce** – Send a public announcement (admins only)\n" +
-            "**/updateuser** – Force update another user’s linked roles (admins only)"
+            "**/announce** – Send a public announcement (admins only)\n" 
           )
           .setFooter({ text: "Sovrani Documents", iconURL: client.user.displayAvatarURL() })
           .setTimestamp();
