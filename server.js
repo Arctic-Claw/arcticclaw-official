@@ -43,8 +43,6 @@ const ROLE_TO_GROUP = {
   "1434950382278148137": "sovsda@arcticclawofficial.com",
   "1411376908527996948": "sovsda@arcticclawofficial.com",
   "1409109638963789834": "sovoverseer@arcticclawofficial.com",
-  "1410610842873106522": "sovsru@arcticclawofficial.com",
-  "1410610862045007932": "sovscu@arcticclawofficial.com",
 };
 const MAPPED_GROUPS = new Set(Object.values(ROLE_TO_GROUP));
 
@@ -303,57 +301,6 @@ app.post("/internal/unlink", async (req, res) => {
   await deleteUser(discordId);
   await auditLog(`[Unlink] ${email} removed from: [${removed.join(", ")}]`);
   res.json({ ok: true, removed });
-});
-
-// ---------- Internal: Update Self ----------
-app.post("/internal/updateself", async (req, res) => {
-  if (req.headers["x-sync-token"] !== SYNC_TOKEN) return res.status(401).send("Unauthorized");
-  const { discordId, roles } = req.body;
-
-  try {
-    // Fetch user's email and groups
-    const user = await getLinkedAccount(discordId);
-    if (!user || !user.email) throw new Error("No linked account.");
-
-    if (roles.length === 0) {
-      // Remove user from all groups if no roles
-      await removeAllGroups(user.email);
-    } else {
-      await updateUserGroups(user.email, roles);
-    }
-
-    res.json({ ok: true });
-  } catch (err) {
-    console.error("UpdateSelf Error:", err);
-    res.status(500).json({ error: err.message });
-  }
-});
-
-async function getLinkedAccount(discordId) {
-  return null; // Placeholder until integrated with your real storage
-}
-
-// ---------- Internal: Update Another User ----------
-app.post("/internal/updateuser", async (req, res) => {
-  if (req.headers["x-sync-token"] !== SYNC_TOKEN) return res.status(401).send("Unauthorized");
-  const { discordId } = req.body;
-
-  try {
-    const user = await getLinkedAccount(discordId);
-    if (!user || !user.email) throw new Error("No linked account.");
-
-    const roles = await getDiscordRoles(discordId);
-    if (roles.length === 0) {
-      await removeAllGroups(user.email);
-    } else {
-      await updateUserGroups(user.email, roles);
-    }
-
-    res.json({ ok: true });
-  } catch (err) {
-    console.error("UpdateUser Error:", err);
-    res.status(500).json({ error: err.message });
-  }
 });
 
 // ---------- Internal LOA ----------
