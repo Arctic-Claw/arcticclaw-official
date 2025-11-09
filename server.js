@@ -77,7 +77,7 @@ async function auditLog(text) {
   }
 }
 // ---------- Google Sheet Helper ----------
-async function appendUserLog(discordId) {
+async function appendUserLog(tag, username, discordId, email) {
   try {
     const auth = new google.auth.GoogleAuth({
       credentials: {
@@ -89,27 +89,18 @@ async function appendUserLog(discordId) {
 
     const sheets = google.sheets({ version: "v4", auth });
 
-    // Fetch user info from Discord and database
-    const guild = await client.guilds.fetch(GUILD_ID);
-    const member = await guild.members.fetch(discordId);
-    const username = member.user.tag;
-    const tag = await getUserTag(discordId);
-    const email = await getUser(discordId);
-
-    if (!email) throw new Error("User has no linked email.");
-
     const newRow = [tag, username, discordId, email];
 
     await sheets.spreadsheets.values.append({
       spreadsheetId: GOOGLE_SHEET_ID,
-      range: "'Email + Discord ID'!E8:H50",
+      range: "'User Logs'!E8:H50",
       valueInputOption: "USER_ENTERED",
       insertDataOption: "INSERT_ROWS",
       requestBody: { values: [newRow] },
     });
 
-    console.log(`🧾 Logged ${username} (${discordId})`);
-    await auditLog(`[User Log] ${username} (${discordId}) logged to sheet.`);
+    console.log(`🧾 Logged: ${username} (${discordId})`);
+    await auditLog(`[User Log] ${username} (${discordId}) logged ${email} with tag ${tag}.`);
     return { ok: true };
   } catch (err) {
     console.error("❌ appendUserLog error:", err.message);
@@ -395,13 +386,12 @@ app.post("/internal/log", async (req, res) => {
   if (req.headers["x-sync-token"] !== SYNC_TOKEN)
     return res.status(401).send("Unauthorized");
 
-  const { discordId } = req.body || {};
-  if (!discordId) return res.status(400).send("Missing discordId");
+  const { tag, username, discordId, email } = req.body || {};
+  if (!tag || !username || !discordId || !email)
+    return res.status(400).send("Missing one or more required fields.");
 
-  const result = await appendUserLog(discordId);
-  if (!result.ok) {
-    return res.status(500).json(result);
-  }
+  const result = await appendUserLog(tag, username, discordId, email);
+  if (!result.ok) return res.status(500).json(result);
 
   res.json({ ok: true });
 });

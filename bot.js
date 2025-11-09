@@ -230,6 +230,7 @@ client.on("interactionCreate", async (i) => {
             "**/changeemail** – Change your linked Google email\n" +
             "**/unlink** – Unlink your Google account\n" +
             "**/loa** – Submit a Leave of Absence\n" +
+            "**/log** – Submit a Log (command only)\n" +
             "**/wake** – Wake the server if it’s asleep (admins only)\n" +
             "**/announce** – Send a public announcement (admins only)\n" 
           )
@@ -428,16 +429,23 @@ client.on("interactionCreate", async (i) => {
       // -------------------- LOG --------------------
       case "log": {
         try {
-          await i.deferReply({ flags: 64 }); // ephemeral
+          const tag = i.options.getString("tag");
+          const username = i.options.getString("username");
+          const discordId = i.options.getString("discord_id");
+          const email = i.options.getString("email");
+
+          await i.deferReply({ flags: 64 });
+
           const res = await fetch(`${BASE_URL}/internal/log`, {
             method: "POST",
             headers: { "Content-Type": "application/json", "x-sync-token": SYNC_TOKEN },
-            body: JSON.stringify({ discordId: i.user.id }),
+            body: JSON.stringify({ tag, username, discordId, email }),
           });
 
           const data = await res.json();
           if (data.ok) {
-            await i.editReply("✅ Your details have been logged successfully.");
+            await i.editReply("✅ Log submitted successfully.");
+            await auditLog(`User Log Submitted`, `**${username}** (${discordId}) logged ${email} with tag ${tag}.`, i.user);
           } else {
             await i.editReply("⚠️ Failed to log: " + (data.error || "Unknown error."));
           }
