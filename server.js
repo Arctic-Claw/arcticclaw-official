@@ -250,17 +250,50 @@ app.get("/test/link", async (req, res) => {
 
 // -------------------- GOOGLE GROUP UPDATER --------------------
 async function updateGoogleGroups(discordId) {
-  const email = getLinkedAccount(discordId);
-  if (!email) throw new Error("No linked account.");
+  try {
+    const email = getLinkedAccount(discordId);
+    if (!email) {
+      console.warn(`[updateGoogleGroups] No linked account for ${discordId}`);
+      return { ok: false, error: "No linked account." };
+    }
 
-  // Simulate syncing Discord roles → Google Groups
-  console.log(`🔁 Updating Google Groups for ${email}`);
+    const guild = client.guilds.cache.get(GUILD_ID);
+    if (!guild) throw new Error("Guild not found.");
 
-  // Imagine we map user roles to Google Groups here
-  const groups = Object.values(ROLE_GROUP_MAP);
-  console.log(`✅ Synced ${email} to ${groups.length} groups`);
+    const member = await guild.members.fetch(discordId).catch(() => null);
+    if (!member) throw new Error(`Member ${discordId} not found in guild.`);
 
-  return { ok: true, groups };
+    // Current roles on Discord
+    const currentRoleIds = member.roles.cache.map(r => r.id);
+
+    const added = [];
+    const removed = [];
+
+    for (const [roleId, groupEmail] of Object.entries(ROLE_GROUP_MAP)) {
+      if (currentRoleIds.includes(roleId)) {
+        added.push(groupEmail);
+      } else {
+        removed.push(groupEmail);
+      }
+    }
+
+    // Simulate group updates
+    console.log(`🔁 Syncing ${email}`);
+    console.log("✅ Adding to:", added);
+    console.log("❌ Removing from:", removed);
+
+    await auditLog(
+      "Update User Groups",
+      `**Email:** ${email}\n**Added:** ${added.join(", ") || "None"}\n**Removed:** ${removed.join(", ") || "None"}`,
+      null,
+      true
+    );
+
+    return { ok: true };
+  } catch (err) {
+    console.error("updateGoogleGroups Error:", err);
+    return { ok: false, error: err.message };
+  }
 }
 
 // -------------------- OAuth Success (after Google login) --------------------
@@ -489,17 +522,25 @@ app.post("/internal/updateuser", async (req, res) => {
   const { discordId } = req.body;
   if (!discordId) return res.status(400).send("Missing Discord ID");
 
-  try {
-    const email = getLinkedAccount(discordId);
-    if (!email) return res.json({ ok: false, error: "No linked account." });
+  // ✅ Check if user has a linked Google account first
+  const email = getLinkedAccount(discordId);
+  if (!email) {
+    console.warn(`[updateuser] No linked account found for ${discordId}.`);
+    await auditLog("Update User Skipped", `No linked account for <@${discordId}>`, null, false);
+    return res.status(404).json({ ok: false, error: "No linked account." });
+  }
 
-    await updateGoogleGroups(discordId);
-    await auditLog("Update User", `Groups updated for ${email}`, null, true);
+  try {
+    // ✅ Proceed only if linked
+    const result = await updateGoogleGroups(discordId);
+    if (!result.ok) {
+      return res.status(500).json(result);
+    }
 
     res.json({ ok: true });
   } catch (err) {
     console.error("UpdateUser Error:", err);
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(500).send("Failed to update user");
   }
 });
 

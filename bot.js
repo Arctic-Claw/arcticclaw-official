@@ -196,7 +196,6 @@ client.on("interactionCreate", async (i) => {
           .setDescription(
             "**/googlelink** – Link your Google account via DM\n" +
             "**/changeemail** – Change your linked Google email\n" +
-            "**/updateemail** – Update your Google-linked roles manually\n" +
             "**/unlink** – Unlink your Google account\n" +
             "**/loa** – Submit a Leave of Absence\n" +
             "**/wake** – Wake the server if it’s asleep (admins only)\n" +
@@ -414,27 +413,34 @@ client.on("interactionCreate", async (i) => {
         }
 
         const target = i.options.getUser("user");
-        try {
-          await i.deferReply({ flags: 64 });
+        await i.deferReply({ flags: 64 });
 
+        try {
+          // Check locally if user is linked
+          const email = getLinkedAccount(target.id);
+          if (!email) {
+            await i.editReply(`⚠️ ${target.tag} is not linked to any Google account.`);
+            await auditLog("Update User Skipped", `${target.tag} has no linked account.`, i.user, false);
+            return;
+          }
+
+          // Proceed with sync request
           const res = await fetch(`${BASE_URL}/internal/updateuser`, {
             method: "POST",
             headers: { "Content-Type": "application/json", "x-sync-token": SYNC_TOKEN },
             body: JSON.stringify({ discordId: target.id }),
           });
 
-          if (!res.ok) {
+          if (res.ok) {
+            await i.editReply(`✅ Groups updated for ${target.tag}.`);
+            await auditLog("Update User", `Groups updated for ${target.tag} (${email})`, i.user);
+          } else {
             const text = await res.text();
             await i.editReply("⚠️ Failed to update user: " + text);
             await auditLog("Update User Failed", text, i.user, false);
-            return;
           }
-
-          await i.editReply(`✅ Groups updated for ${target.tag}.`);
-          await auditLog("Update User", `Groups updated for ${target.tag}`, i.user);
         } catch (err) {
-          console.error("UpdateUser Error:", err);
-          if (!i.replied) await i.editReply("⚠️ Command failed. Check logs.");
+          await i.editReply("⚠️ Command failed: " + err.message);
           await auditLog("Update User Error", err.message, i.user, false);
         }
         break;
