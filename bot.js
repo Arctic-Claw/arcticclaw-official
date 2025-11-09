@@ -139,6 +139,23 @@ client.once("ready", () => {
         },
       ],
     },
+    {
+      name: "updateemail",
+      description: "Update your Google-linked roles manually",
+    },
+    {
+      name: "updateuser",
+      description: "Force update a user’s linked roles (Admins only)",
+      default_member_permissions: "8",
+      options: [
+        {
+          name: "user",
+          description: "Select a user to update",
+          type: 6,
+          required: true,
+        },
+      ],
+    },
   ];
 
   try {
@@ -370,6 +387,65 @@ client.on("interactionCreate", async (i) => {
         } catch (e) {
           await i.editReply({ content: "⚠️ Could not reach LOA server.", flags: 64 });
           await auditLog("LOA Error", e.message, u, false);
+        }
+        break;
+      }
+
+      // -------------------- UPDATE EMAIL --------------------
+      case "updateemail": {
+        try {
+          await i.deferReply({ flags: 64 }); // respond immediately (ephemeral)
+
+          const res = await fetch(`${BASE_URL}/internal/updateemail`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "x-sync-token": SYNC_TOKEN },
+            body: JSON.stringify({ discordId: i.user.id }),
+          });
+
+          if (res.ok) {
+            await i.editReply("✅ Your linked Google groups have been re-synced.");
+            await auditLog("Update Email", "User re-synced their groups.", i.user);
+          } else {
+            const text = await res.text();
+            await i.editReply("⚠️ Re-sync failed: " + text);
+            await auditLog("Update Email Failed", text, i.user, false);
+          }
+        } catch (err) {
+          await i.editReply("⚠️ Command failed: " + err.message);
+          await auditLog("Update Email Error", err.message, i.user, false);
+        }  
+        break;
+      }
+
+      // -------------------- UPDATE USER --------------------
+      case "updateuser": {
+        if (!i.member.permissions.has(PermissionFlagsBits.Administrator)) {
+          await i.reply({ content: "❌ Only admins can use this command.", flags: 64 });
+          await auditLog("Update User Denied", "Non-admin attempted update.", i.user, false);
+          return;
+        }
+
+        const target = i.options.getUser("user");
+        await i.deferReply({ flags: 64 });
+
+        try {
+          const res = await fetch(`${BASE_URL}/internal/updateuser`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "x-sync-token": SYNC_TOKEN },
+            body: JSON.stringify({ discordId: target.id }),
+          });
+
+          if (res.ok) {
+            await i.editReply(`✅ Groups updated for ${target.tag}.`);
+            await auditLog("Update User", `Groups updated for ${target.tag}`, i.user);
+          } else {
+            const text = await res.text();
+            await i.editReply("⚠️ Failed to update user: " + text);
+            await auditLog("Update User Failed", text, i.user, false);
+          }
+        } catch (err) {
+          await i.editReply("⚠️ Command failed: " + err.message);
+          await auditLog("Update User Error", err.message, i.user, false);
         }
         break;
       }
