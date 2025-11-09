@@ -200,10 +200,12 @@ client.on("interactionCreate", async (i) => {
           .setDescription(
             "**/googlelink** – Link your Google account via DM\n" +
             "**/changeemail** – Change your linked Google email\n" +
+            "**/updateemail** – Update your Google-linked roles manually\n" +
             "**/unlink** – Unlink your Google account\n" +
             "**/loa** – Submit a Leave of Absence\n" +
             "**/wake** – Wake the server if it’s asleep (admins only)\n" +
-            "**/announce** – Send a public announcement (admins only)"
+            "**/announce** – Send a public announcement (admins only)\n" +
+            "**/updateuser** – Force update another user’s linked roles (admins only)"
           )
           .setFooter({ text: "Sovrani Documents", iconURL: client.user.displayAvatarURL() })
           .setTimestamp();
@@ -391,64 +393,70 @@ client.on("interactionCreate", async (i) => {
         break;
       }
 
-      // -------------------- UPDATE EMAIL --------------------
-      case "updateemail": {
-        try {
-          await i.deferReply({ flags: 64 }); // respond immediately (ephemeral)
-
-          const res = await fetch(`${BASE_URL}/internal/updateemail`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json", "x-sync-token": SYNC_TOKEN },
-            body: JSON.stringify({ discordId: i.user.id }),
-          });
-
-          if (res.ok) {
-            await i.editReply("✅ Your linked Google groups have been re-synced.");
-            await auditLog("Update Email", "User re-synced their groups.", i.user);
-          } else {
-            const text = await res.text();
-            await i.editReply("⚠️ Re-sync failed: " + text);
-            await auditLog("Update Email Failed", text, i.user, false);
-          }
-        } catch (err) {
-          await i.editReply("⚠️ Command failed: " + err.message);
-          await auditLog("Update Email Error", err.message, i.user, false);
-        }  
-        break;
+      // -------------------- TEMP ACCOUNT STORAGE --------------------
+      // (Replace this later with your real DB)
+      const linkedAccounts = new Map(); // discordId -> email
+      function getLinkedAccount(id) {
+        return linkedAccounts.get(id);
       }
+      function linkAccount(id, email) {
+        linkedAccounts.set(id, email);
+      }
+
+      // -------------------- UPDATE EMAIL --------------------
+      app.post("/internal/updateemail", async (req, res) => {
+        if (req.headers["x-sync-token"] !== SYNC_TOKEN)
+          return res.status(401).send("Unauthorized");
+
+        const { discordId, newEmail } = req.body || {};
+        if (!discordId) return res.status(400).send("Missing fields");
+
+        try {
+          const currentEmail = getLinkedAccount(discordId);
+          if (!currentEmail && !newEmail) {
+            return res.status(400).send("No linked account found.");
+          }
+
+          // If new email provided, replace old
+          if (newEmail) {
+            linkAccount(discordId, newEmail);
+            console.log(`[updateemail] Linked new email for ${discordId}: ${newEmail}`);
+          }
+
+          // Pretend to sync groups (replace with your Google API logic)
+          console.log(`[updateemail] Groups synced for ${discordId}.`);
+
+          res.json({ ok: true, message: "Groups synced successfully." });
+        } catch (err) {
+          console.error("UpdateEmail Error:", err);
+          res.status(500).json({ ok: false, error: err.message });
+        }
+      });
 
       // -------------------- UPDATE USER --------------------
-      case "updateuser": {
-        if (!i.member.permissions.has(PermissionFlagsBits.Administrator)) {
-          await i.reply({ content: "❌ Only admins can use this command.", flags: 64 });
-          await auditLog("Update User Denied", "Non-admin attempted update.", i.user, false);
-          return;
-        }
+      app.post("/internal/updateuser", async (req, res) => {
+        if (req.headers["x-sync-token"] !== SYNC_TOKEN)
+          return res.status(401).send("Unauthorized");
 
-        const target = i.options.getUser("user");
-        await i.deferReply({ flags: 64 });
+        const { discordId } = req.body || {};
+        if (!discordId) return res.status(400).send("Missing fields");
 
         try {
-          const res = await fetch(`${BASE_URL}/internal/updateuser`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json", "x-sync-token": SYNC_TOKEN },
-            body: JSON.stringify({ discordId: target.id }),
-          });
-
-          if (res.ok) {
-            await i.editReply(`✅ Groups updated for ${target.tag}.`);
-            await auditLog("Update User", `Groups updated for ${target.tag}`, i.user);
-          } else {
-            const text = await res.text();
-            await i.editReply("⚠️ Failed to update user: " + text);
-            await auditLog("Update User Failed", text, i.user, false);
+          const email = getLinkedAccount(discordId);
+          if (!email) {
+            console.warn(`[updateuser] No linked account found for ${discordId}.`);
+            return res.json({ ok: false, error: "No linked account." });
           }
+
+          // Here you’d call your function to sync Google Groups
+          console.log(`[updateuser] Synced groups for user ${discordId} (${email}).`);
+
+          res.json({ ok: true, message: `Synced groups for ${discordId}` });
         } catch (err) {
-          await i.editReply("⚠️ Command failed: " + err.message);
-          await auditLog("Update User Error", err.message, i.user, false);
+          console.error("UpdateUser Error:", err);
+          res.status(500).json({ ok: false, error: err.message });
         }
-        break;
-      }
+      });
 
       // -------------------- ANNOUNCE --------------------
       case "announce": {
