@@ -1,50 +1,30 @@
-const sqlite3 = require("sqlite3").verbose();
-const db = new sqlite3.Database("./users.db");
+const fs = require("fs");
+const path = require("path");
 
-// Create table if not exists
-db.serialize(() => {
-  db.run(`
-    CREATE TABLE IF NOT EXISTS users (
-      discordId TEXT PRIMARY KEY,
-      googleEmail TEXT NOT NULL
-    )
-  `);
-});
+const FILE = path.join(__dirname, "users.json");
+let users = {};
 
-// Insert or replace mapping
+try {
+  if (fs.existsSync(FILE)) {
+    users = JSON.parse(fs.readFileSync(FILE, "utf8"));
+    console.log(`✅ Loaded ${Object.keys(users).length} linked users from disk`);
+  }
+} catch (err) {
+  console.error("Failed to load users:", err);
+}
+
 function saveUser(discordId, googleEmail) {
-  return new Promise((resolve, reject) => {
-    db.run(
-      `INSERT OR REPLACE INTO users (discordId, googleEmail) VALUES (?, ?)`,
-      [discordId, googleEmail],
-      (err) => (err ? reject(err) : resolve())
-    );
-  });
+  users[discordId] = googleEmail;
+  fs.writeFileSync(FILE, JSON.stringify(users, null, 2));
 }
 
-// Get mapping
 function getUser(discordId) {
-  return new Promise((resolve, reject) => {
-    db.get(
-      `SELECT googleEmail FROM users WHERE discordId = ?`,
-      [discordId],
-      (err, row) => (err ? reject(err) : resolve(row ? row.googleEmail : null))
-    );
-  });
+  return users[discordId] || null;
 }
 
-// Delete mapping
 function deleteUser(discordId) {
-  return new Promise((resolve, reject) => {
-    db.run(
-      `DELETE FROM users WHERE discordId = ?`,
-      [discordId],
-      function (err) {
-        if (err) return reject(err);
-        resolve(this.changes > 0);
-      }
-    );
-  });
+  delete users[discordId];
+  fs.writeFileSync(FILE, JSON.stringify(users, null, 2));
 }
 
 module.exports = { saveUser, getUser, deleteUser };
