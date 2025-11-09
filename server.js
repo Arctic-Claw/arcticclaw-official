@@ -481,28 +481,6 @@ async function updateGoogleGroups(email, roleIds) {
   return results;
 }
 
-// -------------------- UPDATE EMAIL --------------------
-app.post("/internal/updateemail", async (req, res) => {
-  if (req.headers["x-sync-token"] !== SYNC_TOKEN)
-    return res.status(401).send("Unauthorized");
-
-  const { discordId } = req.body;
-  if (!discordId) return res.status(400).send("Missing Discord ID");
-
-  try {
-    const email = getLinkedAccount(discordId);
-    if (!email) return res.status(404).send("No linked account found");
-
-    await updateGoogleGroups(discordId);
-    await auditLog("Update Email", `Synced groups for ${email}`, null, true);
-
-    res.json({ ok: true });
-  } catch (err) {
-    console.error("UpdateEmail Error:", err);
-    res.status(500).json({ ok: false, error: err.message });
-  }
-});
-
 // -------------------- UPDATE USER --------------------
 app.post("/internal/updateuser", async (req, res) => {
   if (req.headers["x-sync-token"] !== SYNC_TOKEN)

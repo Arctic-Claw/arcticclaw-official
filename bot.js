@@ -140,10 +140,6 @@ client.once("ready", () => {
       ],
     },
     {
-      name: "updateemail",
-      description: "Update your Google-linked roles manually",
-    },
-    {
       name: "updateuser",
       description: "Force update a user’s linked roles (Admins only)",
       default_member_permissions: "8",
@@ -407,34 +403,6 @@ client.on("interactionCreate", async (i) => {
       }
       function linkAccount(id, email) {
         linkedAccounts.set(id, email);
-      }
-
-      // -------------------- UPDATE EMAIL --------------------
-      case "updateemail": {
-        try {
-          await i.deferReply({ flags: 64 });
-
-          const res = await fetch(`${BASE_URL}/internal/updateemail`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json", "x-sync-token": SYNC_TOKEN },
-            body: JSON.stringify({ discordId: i.user.id }),
-          });
-
-          if (!res.ok) {
-            const text = await res.text();
-            await i.editReply("⚠️ Update failed: " + text);
-            await auditLog("Update Email Failed", text, i.user, false);
-            return;
-          }
-
-          await i.editReply("✅ Your linked Google groups have been re-synced.");
-          await auditLog("Update Email", "User re-synced their groups.", i.user);
-        } catch (err) {
-          console.error("UpdateEmail Error:", err);
-          if (!i.replied) await i.editReply("⚠️ Command failed. Check logs.");
-          await auditLog("Update Email Error", err.message, i.user, false);
-        }
-        break;
       }
 
       // -------------------- UPDATE USER --------------------
