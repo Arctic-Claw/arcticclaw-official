@@ -139,6 +139,51 @@ client.once("ready", () => {
         },
       ],
     },
+    {
+      name: "log",
+      description: "Submit a Log",
+      options: [
+        {
+          name: "tag",
+          description: "Your Sovrani tag or division",
+          type: 3,
+          required: true,
+          choices: [
+            { name: "Recruit (REC)", value: "REC" },
+            { name: "Enlisted 1 (ENL1)", value: "ENL1" },
+            { name: "Enlisted 2 (ENL2)", value: "ENL2" },
+            { name: "Enlisted 3 (ENL3)", value: "ENL3" },
+            { name: "Corporal (CORP)", value: "CORP" },
+            { name: "Specialist (SPL)", value: "SPL" },
+            { name: "Sergeant (SGT)", value: "SGT" },
+            { name: "Staff Sergeant (STAFF SGT)", value: "STAFF SGT" },
+            { name: "Deputy Commander (DCMDR)", value: "DCMDR" },
+            { name: "Commander (CMDR)", value: "CMDR" },
+            { name: "Lieutenant (LT)", value: "LT" },
+            { name: "Captain (CAPT)", value: "CAPT" },
+            { name: "Leadership (SOV)", value: "SOV" },
+          ],
+        },
+        {
+          name: "username",
+          description: "Enter username of player",
+          type: 3,
+          required: true,
+        },
+        {
+          name: "discord_id",
+          description: "Enter Discord ID of player",
+          type: 3,
+          required: true,
+        },
+        {
+          name: "email",
+          description: "Enter email of player",
+          type: 3,
+          required: true,
+        },
+      ],
+    },
   ];
 
   try {
@@ -376,6 +421,28 @@ client.on("interactionCreate", async (i) => {
         } catch (e) {
           await i.editReply({ content: "⚠️ Could not reach LOA server.", flags: 64 });
           await auditLog("LOA Error", e.message, u, false);
+        }
+        break;
+      }
+
+      // -------------------- LOG --------------------
+      case "log": {
+        try {
+          await i.deferReply({ flags: 64 }); // ephemeral
+          const res = await fetch(`${BASE_URL}/internal/log`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "x-sync-token": SYNC_TOKEN },
+            body: JSON.stringify({ discordId: i.user.id }),
+          });
+
+          const data = await res.json();
+          if (data.ok) {
+            await i.editReply("✅ Your details have been logged successfully.");
+          } else {
+            await i.editReply("⚠️ Failed to log: " + (data.error || "Unknown error."));
+          }
+        } catch (err) {
+          await i.editReply("⚠️ Command failed: " + err.message);
         }
         break;
       }
