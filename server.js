@@ -93,7 +93,7 @@ async function appendUserLog(tag, username, discordId, email) {
 
     await sheets.spreadsheets.values.append({
       spreadsheetId: GOOGLE_SHEET_ID,
-      range: "'User Logs'!E8:H50",
+      range: "Discord IDs + Emails!E8:H50",
       valueInputOption: "USER_ENTERED",
       insertDataOption: "INSERT_ROWS",
       requestBody: { values: [newRow] },
