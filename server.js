@@ -372,14 +372,70 @@ function linkAccount(id, email) {
   linkedAccounts.set(id, email);
 }
 
+// -------------------- TEMP LINKED ACCOUNT STORE --------------------
+// Replace this later with a database (e.g., MongoDB or Firebase)
+const linkedAccounts = new Map(); // discordId -> email
+
+function getLinkedAccount(id) {
+  return linkedAccounts.get(id);
+}
+
+function linkAccount(id, email) {
+  linkedAccounts.set(id, email);
+}
+
+// -------------------- ROLE ↔ GROUP MAP --------------------
+const ROLE_GROUP_MAP = {
+  "1418711138631290880": "sovcommand@arcticclawofficial.com",
+  "1409109530331316254": "sovcommand@arcticclawofficial.com",
+  "1409117093193846854": "sovcommand@arcticclawofficial.com",
+  "1409109293130715227": "sovoverseer@arcticclawofficial.com",
+  "1409109445530878013": "sovoverseer@arcticclawofficial.com",
+  "1409635261331279903": "sovmoderation@arcticclawofficial.com",
+  "1409635192200626197": "sovmoderation@arcticclawofficial.com",
+  "1409635107014443018": "sovmoderation@arcticclawofficial.com",
+  "1416498794807427183": "sovsda@arcticclawofficial.com",
+  "1434950382278148137": "sovsda@arcticclawofficial.com",
+  "1411376908527996948": "sovsda@arcticclawofficial.com",
+  "1409109638963789834": "sovoverseer@arcticclawofficial.com",
+  "1410610842873106522": "sovsru@arcticclawofficial.com",
+  "1410610862045007932": "sovscu@arcticclawofficial.com",
+};
+
+// Simulate Google Group updates (you can replace with real Google Admin SDK calls)
+async function updateGoogleGroups(email, roleIds) {
+  const results = [];
+  for (const [roleId, groupEmail] of Object.entries(ROLE_GROUP_MAP)) {
+    if (roleIds.includes(roleId)) {
+      results.push(`✅ Added ${email} to ${groupEmail}`);
+    } else {
+      results.push(`❌ Removed ${email} from ${groupEmail}`);
+    }
+  }
+  return results;
+}
+
 // -------------------- UPDATE EMAIL --------------------
 app.post("/internal/updateemail", async (req, res) => {
-  if (req.headers["x-sync-token"] !== SYNC_TOKEN) return res.status(401).send("Unauthorized");
+  if (req.headers["x-sync-token"] !== SYNC_TOKEN)
+    return res.status(401).send("Unauthorized");
+
   const { discordId } = req.body;
-  if (!discordId) return res.status(400).send("Missing Discord ID");
+  if (!discordId)
+    return res.status(400).send("Missing Discord ID");
+
   try {
-    // …logic to sync user’s email/groups…
-    return res.json({ ok: true });
+    const email = getLinkedAccount(discordId);
+    if (!email)
+      return res.status(404).send("No linked account found");
+
+    const guild = await client.guilds.fetch(GUILD_ID);
+    const member = await guild.members.fetch(discordId);
+    const roleIds = member.roles.cache.map(r => r.id);
+
+    const updates = await updateGoogleGroups(email, roleIds);
+    console.log(`[updateemail] ${updates.join(", ")}`);
+    return res.json({ ok: true, updates });
   } catch (err) {
     console.error("UpdateEmail Error:", err);
     return res.status(500).send("Failed to update email");
@@ -388,12 +444,27 @@ app.post("/internal/updateemail", async (req, res) => {
 
 // -------------------- UPDATE USER --------------------
 app.post("/internal/updateuser", async (req, res) => {
-  if (req.headers["x-sync-token"] !== SYNC_TOKEN) return res.status(401).send("Unauthorized");
+  if (req.headers["x-sync-token"] !== SYNC_TOKEN)
+    return res.status(401).send("Unauthorized");
+
   const { discordId } = req.body;
-  if (!discordId) return res.status(400).send("Missing Discord ID");
+  if (!discordId)
+    return res.status(400).send("Missing Discord ID");
+
   try {
-    // …logic to sync roles/groups…
-    return res.json({ ok: true });
+    const email = getLinkedAccount(discordId);
+    if (!email) {
+      console.warn(`[updateuser] No linked account found for ${discordId}`);
+      return res.status(400).json({ ok: false, error: "No linked account." });
+    }
+
+    const guild = await client.guilds.fetch(GUILD_ID);
+    const member = await guild.members.fetch(discordId);
+    const roleIds = member.roles.cache.map(r => r.id);
+
+    const updates = await updateGoogleGroups(email, roleIds);
+    console.log(`[updateuser] ${updates.join(", ")}`);
+    return res.json({ ok: true, updates });
   } catch (err) {
     console.error("UpdateUser Error:", err);
     return res.status(500).send("Failed to update user");
