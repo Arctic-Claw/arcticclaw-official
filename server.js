@@ -384,24 +384,6 @@ function linkAccount(id, email) {
   linkedAccounts.set(id, email);
 }
 
-// -------------------- ROLE ↔ GROUP MAP --------------------
-const ROLE_GROUP_MAP = {
-  "1418711138631290880": "sovcommand@arcticclawofficial.com",
-  "1409109530331316254": "sovcommand@arcticclawofficial.com",
-  "1409117093193846854": "sovcommand@arcticclawofficial.com",
-  "1409109293130715227": "sovoverseer@arcticclawofficial.com",
-  "1409109445530878013": "sovoverseer@arcticclawofficial.com",
-  "1409635261331279903": "sovmoderation@arcticclawofficial.com",
-  "1409635192200626197": "sovmoderation@arcticclawofficial.com",
-  "1409635107014443018": "sovmoderation@arcticclawofficial.com",
-  "1416498794807427183": "sovsda@arcticclawofficial.com",
-  "1434950382278148137": "sovsda@arcticclawofficial.com",
-  "1411376908527996948": "sovsda@arcticclawofficial.com",
-  "1409109638963789834": "sovoverseer@arcticclawofficial.com",
-  "1410610842873106522": "sovsru@arcticclawofficial.com",
-  "1410610862045007932": "sovscu@arcticclawofficial.com",
-};
-
 // Simulate Google Group updates (you can replace with real Google Admin SDK calls)
 async function updateGoogleGroups(email, roleIds) {
   const results = [];
