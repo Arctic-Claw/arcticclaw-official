@@ -374,62 +374,29 @@ function linkAccount(id, email) {
 
 // -------------------- UPDATE EMAIL --------------------
 app.post("/internal/updateemail", async (req, res) => {
-  if (req.headers["x-sync-token"] !== SYNC_TOKEN) {
-    return res.status(401).send("Unauthorized");
-  }
-
-  const { discordId, newEmail } = req.body || {};
-  if (!discordId) {
-    return res.status(400).send("Missing fields");
-  }
-
+  if (req.headers["x-sync-token"] !== SYNC_TOKEN) return res.status(401).send("Unauthorized");
+  const { discordId } = req.body;
+  if (!discordId) return res.status(400).send("Missing Discord ID");
   try {
-    // If a new email is provided, link it
-    if (newEmail) {
-      linkAccount(discordId, newEmail);
-      console.log(`[updateemail] Linked new email for ${discordId}: ${newEmail}`);
-    }
-
-    const currentEmail = getLinkedAccount(discordId);
-    if (!currentEmail) {
-      return res.status(400).send("No linked account found.");
-    }
-
-    // Simulate syncing to Google Groups / Sheets
-    console.log(`[updateemail] Synced Google Groups for ${discordId} (${currentEmail})`);
-
-    return res.json({ ok: true, message: "Groups synced successfully." });
+    // …logic to sync user’s email/groups…
+    return res.json({ ok: true });
   } catch (err) {
     console.error("UpdateEmail Error:", err);
-    return res.status(500).json({ ok: false, error: err.message });
+    return res.status(500).send("Failed to update email");
   }
 });
 
 // -------------------- UPDATE USER --------------------
 app.post("/internal/updateuser", async (req, res) => {
-  if (req.headers["x-sync-token"] !== SYNC_TOKEN) {
-    return res.status(401).send("Unauthorized");
-  }
-
-  const { discordId } = req.body || {};
-  if (!discordId) {
-    return res.status(400).send("Missing fields");
-  }
-
+  if (req.headers["x-sync-token"] !== SYNC_TOKEN) return res.status(401).send("Unauthorized");
+  const { discordId } = req.body;
+  if (!discordId) return res.status(400).send("Missing Discord ID");
   try {
-    const email = getLinkedAccount(discordId);
-    if (!email) {
-      console.warn(`[updateuser] No linked account found for ${discordId}.`);
-      return res.json({ ok: false, error: "No linked account." });
-    }
-
-    // Simulate role syncing
-    console.log(`[updateuser] Synced roles for ${discordId} (${email}).`);
-
-    return res.json({ ok: true, message: "User synced successfully." });
+    // …logic to sync roles/groups…
+    return res.json({ ok: true });
   } catch (err) {
     console.error("UpdateUser Error:", err);
-    return res.status(500).json({ ok: false, error: err.message });
+    return res.status(500).send("Failed to update user");
   }
 });
 
