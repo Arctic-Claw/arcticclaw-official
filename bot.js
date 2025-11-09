@@ -215,19 +215,25 @@ client.on("interactionCreate", async (i) => {
 
       // -------------------- GOOGLE LINK --------------------
       case "googlelink": {
-        const dm = await u.createDM();
-        const link = `${BASE_URL}/auth/link?discordId=${u.id}`;
+        const dm = await i.user.createDM();
+        const link = `${BASE_URL}/auth/link?discordId=${i.user.id}`;
+
         const embed = new EmbedBuilder()
           .setColor("#cb953a")
-          .setTitle("🔗 Link Your Google Account")
-          .setDescription(`Click the link below to link your Sovrani Google account:\n[Link Google Account](${link})`)
+          .setTitle("🔗 Sovrani Account Link")
+          .setDescription(
+            `Click below to securely link your Sovrani Google account:\n\n[Link Google Account](${link})\n\nOnce linked, your groups will sync automatically.`
+          )
           .setFooter({ text: "Sovrani Documents • Secure Link", iconURL: client.user.displayAvatarURL() })
           .setTimestamp();
+
         await dm.send({ embeds: [embed] });
-        await i.reply({ content: "✅ Check your DMs for the linking link.", flags: 64 });
-        await auditLog("Google Link Requested", `DM sent to ${u.tag} (${u.id})`, u);
+        await i.reply({ content: "✅ Check your DMs for the link.", flags: 64 });
+
+        await auditLog("Google Link Requested", `DM sent to ${i.user.tag} (${i.user.id})`, i.user);
         break;
       }
+
 
       // -------------------- CHANGE EMAIL --------------------
       case "changeemail": {

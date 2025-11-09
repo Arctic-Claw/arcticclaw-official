@@ -216,6 +216,37 @@ app.post("/internal/sync", async (req, res) => {
   res.json({ ok: true, ...result });
 });
 
+// -------------------- AUTH LINK CALLBACK --------------------
+app.get("/auth/link", async (req, res) => {
+  const discordId = req.query.discordId;
+  if (!discordId) return res.status(400).send("Missing Discord ID");
+
+  res.send(`
+    <h2>🔗 Sovrani Account Link</h2>
+    <p>This endpoint will link your Google account.</p>
+    <p>Discord ID: <b>${discordId}</b></p>
+  `);
+});
+
+// -------------------- OAuth Success (after Google login) --------------------
+app.post("/internal/googlelink", async (req, res) => {
+  if (req.headers["x-sync-token"] !== SYNC_TOKEN)
+    return res.status(401).send("Unauthorized");
+
+  const { discordId, email } = req.body;
+  if (!discordId || !email) return res.status(400).send("Missing fields");
+
+  try {
+    linkAccount(discordId, email); // ✅ Persist in linkedAccounts.json
+    console.log(`✅ Linked ${discordId} → ${email}`);
+    await auditLog("Google Link", `${discordId} linked ${email}`, null, true);
+    res.json({ ok: true });
+  } catch (err) {
+    console.error("GoogleLink Error:", err);
+    res.status(500).send("Failed to link account");
+  }
+});
+
 // Email Transfer (change email)
 app.post("/internal/changeemail", async (req, res) => {
   try {
