@@ -92,26 +92,29 @@ async function appendUserLog(tag, username, discordId, email) {
     });
 
     const rows = sheetData.data.values || [];
-    const emptyRow = rows.findIndex(
-      (r) => !r[0] && !r[1] && !r[2] && !r[3]
+
+    // 🧩 Find first row that’s completely blank OR all cells undefined
+    let emptyRow = rows.findIndex(
+      (r) => !r || r.every((cell) => !cell || cell.trim() === "")
     );
 
+    // 🧩 If none found, fall back to appending at the end (within 50)
     if (emptyRow === -1) {
-      throw new Error("No empty row found in E8:H50");
+      emptyRow = rows.length < 43 ? rows.length : 42; // (50 - 8 = 42 max rows)
     }
 
-    const rowNumber = emptyRow + 8; // E8 is start
+    const rowNumber = emptyRow + 8; // Because range starts at E8
     const newRow = [tag, username, discordId, email];
 
     await sheets.spreadsheets.values.update({
       spreadsheetId: GOOGLE_SHEET_ID,
-      range: `'User Logs'!E${rowNumber}:H${rowNumber}`,
+      range: `Discord IDs + Emails!E${rowNumber}:H${rowNumber}`,
       valueInputOption: "USER_ENTERED",
       requestBody: { values: [newRow] },
     });
 
-    console.log(`✅ Logged ${username} at row ${rowNumber}`);
-    await auditLog(`[User Log] ${username} (${discordId}) logged ${email} at row ${rowNumber}`);
+    console.log(`✅ Logged ${username} (${discordId}) into row ${rowNumber}`);
+    await auditLog(`[User Log] ${username} (${discordId}) logged ${email} at row ${rowNumber}.`);
     return { ok: true };
   } catch (err) {
     console.error("❌ appendUserLog error:", err.message);
