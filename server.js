@@ -228,6 +228,26 @@ app.get("/auth/link", async (req, res) => {
   `);
 });
 
+// -------------------- TEST LINK (Manual Simulation) --------------------
+// Temporary route to manually link your account for testing
+app.get("/test/link", async (req, res) => {
+  const discordId = req.query.discordId;
+  const email = req.query.email;
+
+  if (!discordId || !email) {
+    return res.status(400).send("Missing discordId or email query parameter");
+  }
+
+  try {
+    linkAccount(discordId, email);
+    console.log(`✅ Test linked ${discordId} → ${email}`);
+    res.send(`<h2>✅ Linked ${discordId} to ${email}</h2>`);
+  } catch (err) {
+    console.error("TestLink Error:", err);
+    res.status(500).send("Failed to link test account");
+  }
+});
+
 // -------------------- OAuth Success (after Google login) --------------------
 app.post("/internal/googlelink", async (req, res) => {
   if (req.headers["x-sync-token"] !== SYNC_TOKEN)
