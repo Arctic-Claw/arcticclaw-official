@@ -80,27 +80,38 @@ async function auditLog(text) {
 async function appendUserLog(tag, username, discordId, email) {
   try {
     const auth = new google.auth.GoogleAuth({
-      credentials: {
-        client_email: SA_EMAIL,
-        private_key: SA_PRIVATE_KEY,
-      },
+      credentials: { client_email: SA_EMAIL, private_key: SA_PRIVATE_KEY },
       scopes: ["https://www.googleapis.com/auth/spreadsheets"],
     });
-
     const sheets = google.sheets({ version: "v4", auth });
 
+    const range = "Discord IDs + Emails!E8:H50";
+    const sheetData = await sheets.spreadsheets.values.get({
+      spreadsheetId: GOOGLE_SHEET_ID,
+      range,
+    });
+
+    const rows = sheetData.data.values || [];
+    const emptyRow = rows.findIndex(
+      (r) => !r[0] && !r[1] && !r[2] && !r[3]
+    );
+
+    if (emptyRow === -1) {
+      throw new Error("No empty row found in E8:H50");
+    }
+
+    const rowNumber = emptyRow + 8; // E8 is start
     const newRow = [tag, username, discordId, email];
 
-    await sheets.spreadsheets.values.append({
+    await sheets.spreadsheets.values.update({
       spreadsheetId: GOOGLE_SHEET_ID,
-      range: "Discord IDs + Emails!E8:H50",
+      range: `'User Logs'!E${rowNumber}:H${rowNumber}`,
       valueInputOption: "USER_ENTERED",
-      insertDataOption: "INSERT_ROWS",
       requestBody: { values: [newRow] },
     });
 
-    console.log(`🧾 Logged: ${username} (${discordId})`);
-    await auditLog(`[User Log] ${username} (${discordId}) logged ${email} with tag ${tag}.`);
+    console.log(`✅ Logged ${username} at row ${rowNumber}`);
+    await auditLog(`[User Log] ${username} (${discordId}) logged ${email} at row ${rowNumber}`);
     return { ok: true };
   } catch (err) {
     console.error("❌ appendUserLog error:", err.message);
