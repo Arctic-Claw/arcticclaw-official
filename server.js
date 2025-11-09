@@ -391,16 +391,46 @@ app.post("/internal/loa", async (req, res) => {
   }
 });
 
-// -------------------- TEMP LINKED ACCOUNT STORE --------------------
-// Replace this later with a database (e.g., MongoDB or Firebase)
-const linkedAccounts = new Map(); // discordId -> email
+// -------------------- PERSISTENT LINKED ACCOUNT STORE --------------------
+const fs = require("fs");
+const path = require("path");
 
+const LINKED_FILE = path.join(__dirname, "linkedAccounts.json");
+
+// Load existing links from disk
+let linkedAccounts = new Map();
+try {
+  if (fs.existsSync(LINKED_FILE)) {
+    const data = JSON.parse(fs.readFileSync(LINKED_FILE, "utf8"));
+    linkedAccounts = new Map(Object.entries(data));
+    console.log(`✅ Loaded ${linkedAccounts.size} linked accounts from disk`);
+  }
+} catch (err) {
+  console.error("⚠️ Failed to load linkedAccounts.json:", err);
+}
+
+// Get a linked email by Discord ID
 function getLinkedAccount(id) {
   return linkedAccounts.get(id);
 }
 
+// Link and save
 function linkAccount(id, email) {
   linkedAccounts.set(id, email);
+  saveLinkedAccounts();
+}
+
+// Remove link and save
+function unlinkAccount(id) {
+  linkedAccounts.delete(id);
+  saveLinkedAccounts();
+}
+
+// Save to disk
+function saveLinkedAccounts() {
+  const obj = Object.fromEntries(linkedAccounts);
+  fs.writeFileSync(LINKED_FILE, JSON.stringify(obj, null, 2));
+  console.log("💾 linkedAccounts.json updated");
 }
 
 // Simulate Google Group updates (you can replace with real Google Admin SDK calls)
