@@ -372,18 +372,6 @@ function linkAccount(id, email) {
   linkedAccounts.set(id, email);
 }
 
-// -------------------- TEMP LINKED ACCOUNT STORE --------------------
-// Replace this later with a database (e.g., MongoDB or Firebase)
-const linkedAccounts = new Map(); // discordId -> email
-
-function getLinkedAccount(id) {
-  return linkedAccounts.get(id);
-}
-
-function linkAccount(id, email) {
-  linkedAccounts.set(id, email);
-}
-
 // Simulate Google Group updates (you can replace with real Google Admin SDK calls)
 async function updateGoogleGroups(email, roleIds) {
   const results = [];
