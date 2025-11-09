@@ -254,7 +254,6 @@ const path = require("path");
 
 const LINKED_FILE = path.join(__dirname, "linkedAccounts.json");
 
-// Load existing links from disk
 let linkedAccounts = new Map();
 try {
   if (fs.existsSync(LINKED_FILE)) {
@@ -275,9 +274,15 @@ function linkAccount(id, email) {
   saveLinkedAccounts();
 }
 
+function unlinkAccount(id) {
+  linkedAccounts.delete(id);
+  saveLinkedAccounts();
+}
+
 function saveLinkedAccounts() {
   const obj = Object.fromEntries(linkedAccounts);
   fs.writeFileSync(LINKED_FILE, JSON.stringify(obj, null, 2));
+  console.log("💾 linkedAccounts.json updated");
 }
 
 // -------------------- GOOGLE GROUP UPDATER --------------------
@@ -493,41 +498,32 @@ app.post("/internal/loa", async (req, res) => {
 
 // -------------------- INTERNAL UPDATEUSER --------------------
 app.post("/internal/updateuser", async (req, res) => {
-  // Verify security token from bot
   if (req.headers["x-sync-token"] !== SYNC_TOKEN)
     return res.status(401).send("Unauthorized");
 
   const { discordId } = req.body;
   if (!discordId) return res.status(400).send("Missing Discord ID");
 
-  // ✅ Make sure user has a linked Google account
-  const email = getLinkedAccount(discordId);
-  if (!email) {
-    console.warn(`[updateuser] No linked account for ${discordId}`);
-    await auditLog(
-      "Update User Skipped",
-      `No linked account found for <@${discordId}>`,
-      null,
-      false
-    );
-    return res.status(404).json({ ok: false, error: "No linked account." });
-  }
-
   try {
-    // ✅ Update Google Groups or perform sync logic here
-    const results = await updateGoogleGroups(email, []); // You can add live role logic later
-    console.log(`[updateuser] Groups synced for ${discordId} (${email})`);
+    // Check if this user is linked
+    const googleEmail = await getUser(discordId);
+    if (!googleEmail) {
+      console.log(`[updateuser] No linked account for ${discordId}`);
+      await auditLog(`❌ [Update User Skipped] No linked account for <@${discordId}>`);
+      return res.status(404).json({ ok: false, error: "No linked account." });
+    }
+
+    // Run your existing syncGroups logic
+    const { added, removed } = await syncGroups(discordId);
+    console.log(`[updateuser] Synced ${googleEmail}: added [${added}], removed [${removed}]`);
     await auditLog(
-      "Update User Success",
-      `Groups synced for <@${discordId}> (${email})`,
-      null,
-      true
+      `✅ [Update User] ${googleEmail} synced for Discord ${discordId}\nAdded: ${added.join(", ") || "None"}\nRemoved: ${removed.join(", ") || "None"}`
     );
 
-    res.json({ ok: true, results });
+    res.json({ ok: true, added, removed });
   } catch (err) {
     console.error("UpdateUser Error:", err);
-    await auditLog("Update User Error", err.message, null, false);
+    await auditLog(`[Update User Error] ${err.message}`);
     res.status(500).send("Failed to update user");
   }
 });
