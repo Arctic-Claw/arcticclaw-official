@@ -87,7 +87,7 @@ async function appendUserLog(tag, username, discordId, email) {
 
     const range = "Discord IDs + Emails!E8:H50";
     const sheetData = await sheets.spreadsheets.values.get({
-      spreadsheetId: GOOGLE_SHEET_ID,
+      spreadsheetId: "1EmyiMJgEvP1011U3OBB51Kg08as6o5THRJLRAp_zTKs",
       range,
     });
 
