@@ -85,7 +85,7 @@ async function appendUserLog(tag, username, discordId, email) {
     });
     const sheets = google.sheets({ version: "v4", auth });
 
-    const range = "Discord IDs + Emails of Users!E8:H50";
+    const range = "Discord IDs + Emails!E8:H50";
     const sheetData = await sheets.spreadsheets.values.get({
       spreadsheetId: "1EmyiMJgEvP1011U3OBB51Kg08as6o5THRJLRAp_zTKs",
       range,
