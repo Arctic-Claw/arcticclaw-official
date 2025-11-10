@@ -1,0 +1,43 @@
+// -------------------- LINKED ACCOUNT STORAGE (Persistent) --------------------
+const fs = require("fs");
+const LINK_FILE = "./linkedAccounts.json";
+
+// Load existing saved links (if file exists)
+let linkedAccounts = new Map();
+if (fs.existsSync(LINK_FILE)) {
+  try {
+    const saved = JSON.parse(fs.readFileSync(LINK_FILE));
+    linkedAccounts = new Map(Object.entries(saved));
+    console.log(`✅ Loaded ${linkedAccounts.size} linked accounts from file.`);
+  } catch (e) {
+    console.error("⚠️ Failed to load linkedAccounts.json:", e);
+  }
+}
+
+// Helper to save links to disk
+function saveLinks() {
+  try {
+    fs.writeFileSync(LINK_FILE, JSON.stringify(Object.fromEntries(linkedAccounts), null, 2));
+  } catch (e) {
+    console.error("⚠️ Failed to save linkedAccounts.json:", e);
+  }
+}
+
+// Get linked email for a Discord user
+function getLinkedAccount(discordId) {
+  return linkedAccounts.get(discordId);
+}
+
+// Link or update a user’s email
+function linkAccount(discordId, email) {
+  linkedAccounts.set(discordId, email);
+  saveLinks();
+  console.log(`🔗 Linked ${discordId} → ${email}`);
+}
+
+// Unlink (remove) a user’s email
+function unlinkAccount(discordId) {
+  linkedAccounts.delete(discordId);
+  saveLinks();
+  console.log(`❌ Unlinked ${discordId}`);
+}

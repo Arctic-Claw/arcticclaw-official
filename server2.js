@@ -1,53 +1,54 @@
-import express from "express";
-import axios from "axios";
+// ---------- Internal LOA ----------
+app.post("/internal/loa", async (req, res) => {
+  if (req.headers["x-sync-token"] !== SYNC_TOKEN)
+    return res.status(401).send("Unauthorized");
 
-const app = express();
-
-// Replace these with your own from Google Cloud Console
-const CLIENT_ID = "893585941149-fsp3bt7thu8ldj72frd0rp4nc9brgcdc.apps.googleusercontent.com";
-const CLIENT_SECRET = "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";
-const REDIRECT_URI = "http://localhost:3000/auth/google/callback"; // Same as your redirect URI
-
-// Route to start Google login
-app.get("/auth/google", (req, res) => {
-  const authURL = `https://accounts.google.com/o/oauth2/v2/auth?client_id=${CLIENT_ID}&redirect_uri=${encodeURIComponent(
-    REDIRECT_URI
-  )}&response_type=code&scope=email%20profile%20https://www.googleapis.com/auth/admin.directory.group.readonly&access_type=offline`;
-
-  res.redirect(authURL);
-});
-
-// Google sends the user back here after they log in
-app.get("/auth/google/callback", async (req, res) => {
-  const code = req.query.code;
+  const { tag, username, start, end, length, reason } = req.body || {};
+  if (!tag || !username || !start || !end || !reason)
+    return res.status(400).send("Missing LOA fields");
 
   try {
-    // Exchange the code for an access token
-    const tokenRes = await axios.post("https://oauth2.googleapis.com/token", {
-      code,
-      client_id: CLIENT_ID,
-      client_secret: CLIENT_SECRET,
-      redirect_uri: REDIRECT_URI,
-      grant_type: "authorization_code",
+    const auth = new google.auth.GoogleAuth({
+      credentials: {
+        client_email: SA_EMAIL,
+        private_key: SA_PRIVATE_KEY.replace(/\\n/g, "\n"),
+      },
+      scopes: ["https://www.googleapis.com/auth/spreadsheets"],
+    });
+    const sheets = google.sheets({ version: "v4", auth });
+
+    // read formatted area
+    const read = await sheets.spreadsheets.values.get({
+      spreadsheetId: "1Lc_f7K0mWee04oDWOzLIh7L1c8YMNnnMKMvEdICwMQQ",
+      range: "LOA!E8:J56",
     });
 
-    const accessToken = tokenRes.data.access_token;
+    const rows = read.data.values || [];
+    // find first empty row within template
+    let targetRow = 8;
+    for (let i = 0; i < 40; i++) {
+      const row = rows[i];
+      if (!row || row.every(c => !c.trim())) {
+        targetRow = 8 + i;
+        break;
+      }
+      targetRow = 8 + rows.length;
+    }
 
-    // Use the token to get user info
-    const userRes = await axios.get("https://www.googleapis.com/oauth2/v2/userinfo", {
-      headers: { Authorization: `Bearer ${accessToken}` },
+    const values = [[tag, username, start, end, `${length} days`, reason]];
+    console.log("🪶 Writing LOA entry to row:", targetRow);
+
+    // update instead of append to preserve formatting
+    await sheets.spreadsheets.values.update({
+      spreadsheetId: "1Lc_f7K0mWee04oDWOzLIh7L1c8YMNnnMKMvEdICwMQQ",
+      range: `LOA!E${targetRow}:J${targetRow}`,
+      valueInputOption: "USER_ENTERED",
+      requestBody: { values },
     });
 
-    res.send(`
-      <h2>✅ Login Successful!</h2>
-      <p>Email: ${userRes.data.email}</p>
-      <p>Access Token: ${accessToken}</p>
-      <p>Now you can use this token to check Google Groups or link to Discord.</p>
-    `);
+    res.json({ ok: true, row: targetRow });
   } catch (err) {
-    console.error(err);
-    res.send("❌ Error logging in");
+    console.error("❌ LOA write error:", err);
+    res.status(500).send("Failed to log LOA.");
   }
 });
-
-app.listen(3000, () => console.log("✅ Server running on http://localhost:3000"));

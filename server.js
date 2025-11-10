@@ -107,7 +107,7 @@ async function appendUserLog(tag, username, discordId, email) {
     const newRow = [tag, username, discordId, email];
 
     await sheets.spreadsheets.values.update({
-      spreadsheetId: GOOGLE_SHEET_ID,
+      spreadsheetId: "1EmyiMJgEvP1011U3OBB51Kg08as6o5THRJLRAp_zTKs",
       range: `Discord IDs + Emails!E${rowNumber}:H${rowNumber}`,
       valueInputOption: "USER_ENTERED",
       requestBody: { values: [newRow] },
