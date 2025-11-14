@@ -432,7 +432,7 @@ app.post("/internal/loa", async (req, res) => {
     // read formatted area
     const read = await sheets.spreadsheets.values.get({
       spreadsheetId: "1Lc_f7K0mWee04oDWOzLIh7L1c8YMNnnMKMvEdICwMQQ",
-      range: "LOA!E8:J56",
+      range: "LOA!E12:J60",
     });
 
     const rows = read.data.values || [];
