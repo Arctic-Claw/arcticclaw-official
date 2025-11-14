@@ -104,6 +104,9 @@ client.once("ready", () => {
           type: 3,
           required: true,
           choices: [
+            { name: "Media Team (MT)", value: "MT" },
+            { name: "Moderator/Support (MOD)", value: "MOD" },
+            { name: "Sovrani Department Authorities (SDA)", value: "SDA" },
             { name: "Recruit (REC)", value: "REC" },
             { name: "Enlisted 1 (ENL1)", value: "ENL1" },
             { name: "Enlisted 2 (ENL2)", value: "ENL2" },
@@ -149,6 +152,8 @@ client.once("ready", () => {
           type: 3,
           required: true,
           choices: [
+            { name: "Moderator/Support (MOD)", value: "MOD" },
+            { name: "Sovrani Department Authorities (SDA)", value: "SDA" },
             { name: "Recruit (REC)", value: "REC" },
             { name: "Enlisted 1 (ENL1)", value: "ENL1" },
             { name: "Enlisted 2 (ENL2)", value: "ENL2" },
