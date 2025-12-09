@@ -25,7 +25,7 @@ const client = new Client({
 client.once("ready", () => {
   console.log(`🤖 Logged in as ${client.user.tag}`);
   client.user.setPresence({
-    activities: [{ name: "Sovrani Documents", type: ActivityType.Watching }],
+    activities: [{ name: "Brayford Documents", type: ActivityType.Watching }],
     status: "online",
   });
 });
@@ -37,7 +37,7 @@ client.once("ready", () => {
   const commands = [
     {
       name: "help",
-      description: "List all Sovrani commands",
+      description: "List all Brayford commands",
     },
     {
       name: "googlelink",
@@ -100,7 +100,7 @@ client.once("ready", () => {
       options: [
         {
           name: "tag",
-          description: "Your Sovrani tag or division",
+          description: "Your Brayford tag or division",
           type: 3,
           required: true,
           choices: [
@@ -148,7 +148,7 @@ client.once("ready", () => {
       options: [
         {
           name: "tag",
-          description: "Your Sovrani tag or division",
+          description: "Your Brayford tag or division",
           type: 3,
           required: true,
           choices: [
@@ -205,7 +205,7 @@ async function auditLog(title, details, user, success = true) {
   try {
     const channel = await client.channels.fetch(AUDIT_CHANNEL_ID);
     const embed = new EmbedBuilder()
-      .setColor(success ? "#cb953a" : "#cb953a")
+      .setColor(success ? "#3757e6ff" : "#3757e6ff")
       .setTitle(`📜 ${title}`)
       .setDescription(details)
       .setFooter({ text: user?.tag || "System", iconURL: user?.displayAvatarURL() })
@@ -228,8 +228,8 @@ client.on("interactionCreate", async (i) => {
       // -------------------- HELP --------------------
       case "help": {
         const embed = new EmbedBuilder()
-          .setColor("#cb953a")
-          .setTitle("📘 Sovrani Documents Bot Commands")
+          .setColor("#3757e6ff")
+          .setTitle("📘 Brayford Documents Bot Commands")
           .setDescription(
             "**/googlelink** – Link your Google account via DM\n" +
             "**/changeemail** – Change your linked Google email\n" +
@@ -239,7 +239,7 @@ client.on("interactionCreate", async (i) => {
             "**/wake** – Wake the server if it’s asleep (admins only)\n" +
             "**/announce** – Send a public announcement (admins only)\n" 
           )
-          .setFooter({ text: "Sovrani Documents", iconURL: client.user.displayAvatarURL() })
+          .setFooter({ text: "Brayford Documents", iconURL: client.user.displayAvatarURL() })
           .setTimestamp();
         await i.reply({ embeds: [embed], flags: 64 });
         break;
@@ -251,12 +251,12 @@ client.on("interactionCreate", async (i) => {
         const link = `${BASE_URL}/auth/link?discordId=${i.user.id}`;
 
         const embed = new EmbedBuilder()
-          .setColor("#cb953a")
-          .setTitle("🔗 Sovrani Account Link")
+          .setColor("#3757e6ff")
+          .setTitle("🔗 Brayford Account Link")
           .setDescription(
-            `Click below to securely link your Sovrani Google account:\n\n[Link Google Account](${link})\n\nOnce linked, your groups will sync automatically.`
+            `Click below to securely link your Brayford Google account:\n\n[Link Google Account](${link})\n\nOnce linked, your groups will sync automatically.`
           )
-          .setFooter({ text: "Sovrani Documents • Secure Link", iconURL: client.user.displayAvatarURL() })
+          .setFooter({ text: "Brayford Documents • Secure Link", iconURL: client.user.displayAvatarURL() })
           .setTimestamp();
 
         await dm.send({ embeds: [embed] });
@@ -272,7 +272,7 @@ client.on("interactionCreate", async (i) => {
         const newEmail = i.options.getString("email");
         if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(newEmail)) {
           const invalid = new EmbedBuilder()
-            .setColor("#cb953a")
+            .setColor("#3757e6ff")
             .setTitle("⚠️ Invalid Email")
             .setDescription("That doesn’t look like a valid email address.")
             .setFooter({ text: `Attempted by ${u.tag}`, iconURL: u.displayAvatarURL() })
@@ -298,7 +298,7 @@ client.on("interactionCreate", async (i) => {
 
           if (res.ok && data.ok) {
             const embed = new EmbedBuilder()
-              .setColor("#cb953a")
+              .setColor("#3757e6ff")
               .setTitle("✅ Email Updated & Groups Transferred")
               .setDescription(
                 `**New Email:** ${newEmail}\n**Transferred Groups:** ${
@@ -318,7 +318,7 @@ client.on("interactionCreate", async (i) => {
             );
           } else {
             const fail = new EmbedBuilder()
-              .setColor("#cb953a")
+              .setColor("#3757e6ff")
               .setTitle("⚠️ Email Change Failed")
               .setDescription("Could not reach sync server or encountered an internal error.")
               .setFooter({ text: `Attempted by ${u.tag}`, iconURL: u.displayAvatarURL() })
@@ -328,7 +328,7 @@ client.on("interactionCreate", async (i) => {
           }
         } catch (e) {
           const errEmbed = new EmbedBuilder()
-            .setColor("#cb953a")
+            .setColor("#3757e6ff")
             .setTitle("⚠️ Unexpected Error")
             .setDescription(`\`${e.message}\``)
             .setFooter({ text: `Attempted by ${u.tag}`, iconURL: u.displayAvatarURL() })
@@ -352,7 +352,7 @@ client.on("interactionCreate", async (i) => {
           const data = await res.json();
           if (res.ok && data.ok) {
             const embed = new EmbedBuilder()
-              .setColor("#cb953a")
+              .setColor("#3757e6ff")
               .setTitle("🗑️ Account Unlinked")
               .setDescription(
                 `Removed your email from:\n${data.removed.join(", ") || "No groups removed."}`
@@ -411,12 +411,12 @@ client.on("interactionCreate", async (i) => {
 
           if (res.ok) {
             const embed = new EmbedBuilder()
-              .setColor("#cb953a")
+              .setColor("#3757e6ff")
               .setTitle("📝 LOA Logged Successfully")
               .setDescription(
                 `**Tag:** ${tag}\n**User:** ${u.tag}\n**Start:** ${start}\n**End:** ${end}\n**Length:** ${diffDays} days\n**Reason:** ${reason}`
               )
-              .setFooter({ text: "Sovrani LOA System", iconURL: u.displayAvatarURL() })
+              .setFooter({ text: "Brayford LOA System", iconURL: u.displayAvatarURL() })
               .setTimestamp();
             await i.editReply({ embeds: [embed] });
             await auditLog("LOA Logged", `${u.tag} logged LOA for ${diffDays} days`, u);
@@ -480,7 +480,7 @@ client.on("interactionCreate", async (i) => {
         }
 
         const embed = new EmbedBuilder()
-          .setColor("#cb953a")
+          .setColor("#3757e6ff")
           .setTitle(title)
           .setDescription(message)
           .setFooter({ text: `Announced by ${u.tag}`, iconURL: u.displayAvatarURL() })
